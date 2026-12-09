@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Congestion Lab: DCTCP and TIMELY</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE a lab handout from a network operations room, exact and calm, for students preparing a class
+   IDEA a switch port's front panel: one queue, packets in and out, the loop back to the sender
+   PICTURE the congestion control loop (who knows, who tells, who decides), then live switch-port animations
+   COLOUR steel panels, black ink, white cards; alarm red for drops and DCTCP, blue for TIMELY, green for short answers
+   TYPE Inter Tight 700 for titles, Inter for text, Source Serif 4 for paper notes, Caveat for margin notes
+   LAYOUT laptop: title, loop and five questions side by side; phone: title, loop, questions stacked */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#14171a);--panel:light-dark(#d5dbe0,#23292e);--card:light-dark(#ffffff,#1c2024);--ink:light-dark(#0b0d0f,#f1f3f5);--mut:light-dark(#4a5560,#9ca7b1);--line:light-dark(#b8c1c8,#3a4249);--red:light-dark(#e1251a,#ff5a4e);--redsoft:light-dark(#fde3e1,#3d1e1c);--ok:light-dark(#1f7a45,#5fd08e);--okbg:light-dark(#dcf1e4,#163322);--tcp:light-dark(#8a949c,#7e8891);--blue:light-dark(#2f6fd6,#6c9cf0);--bluesoft:light-dark(#e1ebfb,#1b2840);--f1:light-dark(#6a4fd8,#a594f5);--f2:light-dark(#c06f00,#f0b44c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.08;letter-spacing:-.01em;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(36px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px}
+p{margin:.4em 0 .8em;max-width:70ch}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.sub{color:var(--mut);font-size:15px}
+button{font:600 15px/1 Inter,sans-serif;border-radius:9px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);padding:0 16px;min-height:44px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=range]{accent-color:var(--red);height:28px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--red)}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.figw{overflow-x:auto}.figw svg{display:block;width:100%;min-width:540px;height:auto}
+svg .t{font:400 14px Inter,sans-serif;fill:var(--ink)}svg .ts{font:400 13px Inter,sans-serif;fill:var(--mut)}svg .th{font:600 14.5px Inter,sans-serif;fill:var(--ink)}
+svg .box{fill:var(--card);stroke:var(--ink);stroke-width:1}svg .arr{stroke:var(--mut);stroke-width:1.5;fill:none}
+svg .k-gray>rect{fill:var(--panel);stroke:var(--line)}svg .k-ans>rect{fill:var(--okbg);stroke:var(--ok)}svg .k-hot>rect{fill:var(--card);stroke:var(--ink);stroke-width:1.6}
+svg .k-f1>rect{fill:var(--card);stroke:var(--f1);stroke-width:1.8}svg .k-f2>rect{fill:var(--card);stroke:var(--f2);stroke-width:1.8}
+.themebtn{position:fixed;right:16px;bottom:16px;z-index:30;background:var(--ink);color:var(--bg);border-color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:15px;color:var(--mut);margin:8px 0}.ctl label{display:flex;gap:8px;align-items:center;min-height:44px}.ctl output,.ctl .o{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rd{font-size:15px;line-height:1.6;margin:6px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<button class="themebtn" id="themeBtn" type="button">Dark mode</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="arM" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" style="stroke:var(--mut)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="arR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" style="stroke:var(--red)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="arB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" style="stroke:var(--blue)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs></svg>
+
+<style>
+.hero{background:var(--panel)}
+.htop{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(16px,4vw,56px);align-items:end}.htop h1{margin-bottom:.15em}.htop .sub{margin-bottom:0}
+.how{font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:12px 0 0}
+.hgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,3.5vw,44px);align-items:start}
+.lede{font-size:17px}
+.loop{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.qh{font-size:20px;margin-top:6px}
+.q{display:grid;grid-template-columns:26px minmax(0,1fr);gap:2px 12px;padding:11px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;cursor:pointer;margin:0 0 8px}
+.q:hover{border-color:var(--mut)}.q.on{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink)}
+.q .n{width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:13px;font-weight:600;grid-row:span 2}
+.q .t{font-weight:600;font-size:16px}.q .a{font-size:15px;color:var(--mut);line-height:1.55}
+@media(max-width:900px){.hgrid,.htop{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band hero">
+ <div class="wrap htop">
+  <div>
+   <h1>Congestion control</h1>
+   <p class="sub">Lesson 6 · DCTCP (SIGCOMM 2010) and TIMELY (SIGCOMM 2015)</p>
+  </div>
+  <div>
+   <p class="lede">Many senders share one switch port. When together they send more than the port can drain, a queue grows, and when the buffer is full packets are dropped. Congestion control is the loop that makes the senders slow down just enough: keep the link full and the queue short.</p>
+   <p class="how">Work through the stages in order: read and watch, the lab, then the questions; the visual story at the end is an optional recap. Tick the box at the end of each section when you finish it. About one hour in total. Use an AI assistant as a discussion partner if a concept is unclear, but answer the questions yourself.</p>
+  </div>
+ </div>
+</header>
+<style>
+nav.steps{background:var(--ink);color:var(--bg);z-index:20}
+nav.steps .wrap{display:flex;gap:4px;overflow-x:auto;padding:8px max(2vw,8px)}
+nav.steps a{flex:none;text-decoration:none;padding:10px 14px;border-radius:9px;font-weight:600;font-size:15px;color:inherit;opacity:.72;min-height:44px;display:flex;align-items:center;gap:8px}
+nav.steps a b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px solid currentColor;font-size:13px}
+nav.steps a.on{opacity:1;background:color-mix(in srgb,var(--bg) 14%,transparent)}
+nav.steps a.done b{background:var(--red);border-color:var(--red);color:#fff}
+nav.steps small{font-weight:400;opacity:.75}
+nav.steps a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+html{scroll-padding-top:72px}
+@media(min-width:900px){nav.steps{position:sticky;top:0}}
+section.stage{display:none}section.stage.on{display:block}
+.part{display:none}.part.on{display:block}
+.parts{margin:14px 0 18px}
+.progress{height:8px;border-radius:4px;background:var(--panel);overflow:hidden;margin:10px 0 4px;max-width:520px}.progress i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.soon{background:var(--card);border:1px dashed var(--mut);border-radius:14px;padding:18px 20px;max-width:760px}
+</style>
+<nav class="steps" aria-label="Lesson stages"><div class="wrap">
+ <a href="#read" data-s="read"><b>1</b>Read &amp; watch <small>35 min</small></a>
+ <a href="#lab" data-s="lab"><b>2</b>Lab <small>15 min</small></a>
+ <a href="#quiz" data-s="quiz"><b>3</b>Questions <small>5 min</small></a>
+ <a href="#story" data-s="story"><b>4</b>Visual story <small>optional</small></a>
+</div></nav>
+
+
+<style>
+.phead{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center;margin-bottom:18px}
+.vslot{margin:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.vslot .scr{aspect-ratio:16/9;border-radius:8px;background:#101418;display:grid;place-items:center;border:1.5px dashed #4a5560}
+.vslot .play{width:52px;height:52px;border-radius:50%;background:var(--red);display:grid;place-items:center}
+.vslot figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:8px;font-size:15px}
+.vslot .he{font-weight:600}.vslot small{color:var(--mut);font-size:13px;width:100%}
+.loopsec{background:var(--panel);border-radius:16px;padding:18px 20px;margin:0 0 22px}.loopsec .hgrid>div:first-child{position:sticky;top:72px}@media(max-width:900px){.loopsec .hgrid>div:first-child{position:static}}.lh{font-size:22px;margin:0 0 4px}
+.prob{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:22px;align-items:start;margin-bottom:22px}
+.prob .seg button{font-size:14px}
+.lgd{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mut);margin-top:12px}.lgd i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@media(max-width:900px){.phead,.prob{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<section class="stage band" id="s-read"><div class="wrap">
+ <h2>Read and watch: one problem, two solutions</h2>
+ <p>Four parts that build on each other. Part 1 is the heart of it: the problem, with reading notes from the DCTCP paper (each with a link to the page in the paper) and live animations. Parts 2 and 3 are the two solutions, one podcast video each. Part 4 puts them side by side.</p>
+ <div class="progress" aria-hidden="true"><i id="r_bar"></i></div><p class="sub" id="r_txt" style="margin-top:0"></p>
+ <div class="seg parts" id="ptabs" role="group" aria-label="Part"><button data-p="1">1 · The problem</button><button data-p="2">2 · DCTCP</button><button data-p="3">3 · TIMELY</button><button data-p="4">4 · Together</button></div>
+ <div class="part" id="part1">
+  <div class="phead">
+   <div>
+    <h2>Part 1 · The problem: why short answers get stuck</h2>
+    <p>Before any algorithm: one switch port, many workers answering a query, and long TCP flows passing through the same port. Watch the video for the big picture, then meet the loop that every protocol in this lesson follows, and try the three problems below. DCTCP and TIMELY are both answers to them.</p>
+   </div>
+   <figure class="vslot">
+    <video controls preload="metadata" playsinline poster="videos/overview.jpg" src="videos/overview.mp4"></video>
+    <figcaption><span class="he" dir="rtl" lang="he">בקרת עומסים בדאטה סנטר</span><span>Congestion control in the data center · 7 min · Hebrew</span></figcaption>
+   </figure>
+  </div>
+  <div class="keyidea"><span class="ki">Key idea</span><p><b>Every congestion-control problem behaves like its weakest link.</b> However big the network, it comes down to one bottleneck link, and the whole game is for the senders to adapt their rate to that link.</p><p>Keep this in mind for the whole lesson: TCP, DCTCP and TIMELY are three ways for a sender to find out how full that one link is.</p></div>
+  <div class="loopsec" id="loop">
+   <h3 class="lh">The loop: five questions for every protocol</h3>
+   <p class="sub" style="margin-top:0">One drawing for the whole lesson: senders, one switch port, a receiver, and the ACKs coming back. Pick a protocol, then click a question to light up its part of the loop.</p>
+   <div class="hgrid">
+    <div>
+   <div class="seg" id="h_pr" role="group" aria-label="Protocol"><button data-p="tcp" aria-pressed="true">TCP</button><button data-p="dctcp" aria-pressed="false">DCTCP</button><button data-p="timely" aria-pressed="false">TIMELY</button></div>
+   <div class="loop figw"><svg viewBox="0 0 680 236" role="img" aria-label="The congestion control loop: two senders, one switch port, one receiver, and acknowledgments back to the senders">
+    <g id="gS"><text id="capS" class="ts" x="40" y="22" dominant-baseline="central"></text>
+     <rect class="box" x="40" y="38" width="130" height="36" rx="6"/><text class="th" x="105" y="56" text-anchor="middle" dominant-baseline="central">Sender 1</text>
+     <rect class="box" x="40" y="94" width="130" height="36" rx="6"/><text class="th" x="105" y="112" text-anchor="middle" dominant-baseline="central">Sender 2</text></g>
+    <g id="gL"><line x1="172" y1="60" x2="246" y2="88" class="arr" marker-end="url(#arM)"/><line x1="172" y1="110" x2="246" y2="100" class="arr" marker-end="url(#arM)"/></g>
+    <g id="gW"><rect class="box" x="250" y="32" width="170" height="112" rx="8"/><text class="th" x="335" y="50" text-anchor="middle" dominant-baseline="central">Switch port</text>
+     <rect x="266" y="84" width="138" height="20" rx="3" fill="none" style="stroke:var(--mut)" stroke-width="0.8"/><g id="qpk"></g>
+     <text id="capW" class="ts" x="335" y="164" text-anchor="middle" dominant-baseline="central"></text></g>
+    <g id="gO"><line x1="422" y1="94" x2="516" y2="94" class="arr" marker-end="url(#arM)"/></g>
+    <g id="gR"><text id="capR" class="ts" x="650" y="62" text-anchor="end" dominant-baseline="central"></text>
+     <rect class="box" x="520" y="76" width="130" height="36" rx="6"/><text class="th" x="585" y="94" text-anchor="middle" dominant-baseline="central">Receiver</text></g>
+    <g id="gA"><path id="ack" d="M585 114 V202 H105 V136" fill="none" stroke-width="1.6" stroke-dasharray="5 4"/><text id="capA" class="ts" x="345" y="220" text-anchor="middle" dominant-baseline="central"></text></g>
+   </svg></div>
+    </div>
+    <div>
+
+   <div id="h_qs"></div>
+   </div>
+   </div>
+  </div>
+  <div class="prob card" id="p_box">
+   <div>
+    <div class="seg" id="p_md" role="group" aria-label="Problem"><button data-m="qb" aria-pressed="true">1 · Queue buildup</button><button data-m="inc" aria-pressed="false">2 · Incast: answers converge</button><button data-m="bp" aria-pressed="false">3 · Shared buffer</button></div>
+    <div class="figw"><svg id="p_svg" viewBox="0 0 680 262" role="img" aria-label="Packets travel from senders into a switch queue and on to a receiver; dropped packets fall away in red"><g id="p_scene"></g><g id="p_pk"></g><g id="p_fx"></g></svg></div>
+   </div>
+   <div>
+    <div class="ctl" id="p_ct"></div>
+    <p class="rd" id="p_rd"></p>
+    <div class="lgd"><span><i style="background:var(--f1)"></i>long flow 1</span><span><i style="background:var(--f2)"></i>long flow 2</span><span><i style="background:var(--ok)"></i>short answer</span><span><i style="background:var(--red)"></i>dropped</span></div>
+    <p class="sub" style="font-size:13px;margin:8px 0 0">The bar under each long flow is its sending rate over the last two seconds, next to its window (cwnd, in packets); the port drains 1 Gb/s. Both flows follow TCP's rules, sped up for the screen: the window grows by one packet per ACK at the start, then by about two packets per round trip (real TCP adds one), and halves on a loss.</p>
+   </div>
+  </div>
+
+<style>
+.ex{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:8px 26px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 22px;margin:16px 0}
+.ex .head{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.ex .head h3{margin:0}
+.optag{font:600 12px/1 Inter,sans-serif;background:var(--panel);color:var(--mut);border-radius:6px;padding:4px 7px}
+.sheet{border:1px solid var(--line);border-radius:6px;padding:14px 18px 10px;font-family:"Source Serif 4",Georgia,serif}
+.sheet p{font-size:17px;line-height:1.6}
+.ref{font:600 13px/1.4 Inter,sans-serif;color:var(--mut);border-bottom:1px dashed var(--line);padding-bottom:6px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.ref b{background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 7px}.ref .plink{margin-left:auto;color:var(--blue);font-weight:600;text-decoration:underline;text-underline-offset:2px}.ref span{font-weight:400}
+.margin{font:600 22px/1.1 Caveat,cursive;color:var(--red);transform:rotate(-1.5deg);margin:2px 0 6px}
+.sheet mark{background:linear-gradient(transparent 35%,light-dark(#ffe46b,#7a6510) 35%);color:inherit;padding:0 1px}
+.facts{margin:10px 0 0;padding-left:20px;font:15px/1.5 Inter,sans-serif}.facts li{margin:3px 0}.facts li::marker{color:var(--red)}
+.inour{font:13px/1.4 Inter,sans-serif;color:var(--mut);margin-top:8px}
+.vis{position:sticky;top:72px;background:var(--panel);border-radius:12px;padding:12px 14px 14px}
+.vtag{font-size:14px;font-weight:600;color:var(--red);margin-bottom:4px}
+.howto{font-size:14px;background:var(--card);border-radius:8px;padding:6px 10px;margin:4px 0 10px}
+.vis .figw svg{background:var(--card);border-radius:8px}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin:0 0 6px}.lg i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0}
+.mc{background:var(--card);border-radius:8px;padding:8px 10px}.mc small{display:block;font-size:13px;color:var(--mut)}.mc b{font:700 20px/1.2 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}.mc span{display:block;font-size:13px;color:var(--red);white-space:nowrap}
+.ex .head .readbtn{margin-left:auto}.readbtn[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.progress{height:8px;border-radius:4px;background:var(--panel);overflow:hidden;margin:10px 0 4px;max-width:520px}.progress i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.jump{display:grid;gap:8px}.jump button{text-align:left;line-height:1.3;padding:10px 14px;background:var(--card)}
+.jump button span{display:block;font-weight:400;font-size:14px;color:var(--mut);margin-top:3px}
+@media(max-width:900px){.ex{grid-template-columns:minmax(0,1fr)}.vis{position:static}}
+@media(max-width:560px){.mg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+  <h2 style="margin-top:34px">Reading notes from the DCTCP paper</h2>
+  <p class="sub">Alizadeh et al., "Data Center TCP (DCTCP)", SIGCOMM 2010. Each note has a figure to try beside it.</p>
+
+  <article class="ex">
+   <div class="head"><h3>The problem and the claim</h3><span class="sub">3 min</span><button class="readbtn" data-n="claim" aria-pressed="false">Mark read</button></div>
+   <div class="sheet">
+    <div class="ref"><b>DCTCP</b> p. 1 · Abstract and Introduction<a class="plink" href="https://people.csail.mit.edu/alizadeh/papers/dctcp-sigcomm10.pdf#page=1" target="_blank" rel="noopener">Read it in the paper, page 1 ↗</a></div>
+    <div class="margin">Root cause: TCP vs shallow buffers</div>
+    <p>Cloud data centers run applications that need small, predictable latency next to applications that need large sustained throughput, and standard TCP serves this mix badly. The authors measured a production cluster of about 6000 servers and traced high application latency back to one root cause: <mark>TCP's demands on the small packet buffers of commodity switches</mark>. Long "background" flows build queues in the switches, and the latency-sensitive "foreground" traffic pays for it.</p>
+    <p>Their answer, DCTCP, uses Explicit Congestion Notification (ECN) in the switches to give hosts <mark>multi-bit feedback</mark>. On shallow-buffered 1 and 10 Gb/s switches it matches or beats TCP's throughput while using <mark>90% less buffer</mark>, and it gives short flows high burst tolerance and low latency.</p>
+    <ul class="facts"><li>Measured: about 6000 servers, over 150 TB of compressed logs, one month</li><li>99.91% of the traffic is TCP</li><li>Three traffic classes: queries (2 to 20 KB), delay-sensitive short messages (100 KB to 1 MB), throughput-sensitive long flows (1 to 100 MB)</li><li>Benchmark result: 10× more background traffic without hurting foreground traffic; 10× more foreground traffic without any timeouts</li></ul>
+    <p class="inour">Notes in our words; quotation marks show the paper's own words.</p>
+   </div>
+   <aside class="vis" aria-label="Interactive figure: TCP sawtooth">
+    <div class="vtag">Try it · two TCP flows make a sawtooth</div>
+    <p class="howto"><b>How to read:</b> top, the window of each flow; bottom, the queue at the shared port. Each flow adds one packet per round trip until the buffer overflows (triangles), then halves. A window sent once per round trip is the flow's sending rate. Tick Compare to add DCTCP on the same link, as in Figure 1 of the paper: its windows (dashed) and its queue (red).</p>
+    <div class="lg"><span><i style="background:var(--f1)"></i>Flow 1 window</span><span><i style="background:var(--f2)"></i>Flow 2 window</span><span><i style="background:var(--ink)"></i>Queue, TCP</span><span id="s_lgD" style="opacity:.35"><i style="background:var(--red)"></i>Queue, DCTCP (K = 5)</span><span id="s_lgW" style="opacity:.35"><i style="background:repeating-linear-gradient(90deg,var(--red) 0 5px,transparent 5px 8px)"></i>DCTCP windows (rate), flow 1 / flow 2</span></div>
+    <div class="figw"><svg id="s_cw" viewBox="0 0 680 170" role="img" aria-label="Window of each TCP flow per round trip"></svg></div>
+    <div class="figw" style="margin-top:6px"><svg id="s_qv" viewBox="0 0 680 170" role="img" aria-label="Queue at the shared port per round trip"></svg></div>
+    <div class="ctl"><button id="s_bP">Play</button><button id="s_bS">Step one RTT</button><button id="s_bR">Reset</button><label for="s_sB">Buffer <input type="range" id="s_sB" min="6" max="60" step="2" value="40" style="width:110px"><span class="o" id="s_oB">40 packets</span></label><label><input type="checkbox" id="s_cD"> Compare with DCTCP</label></div>
+    <div class="mg" id="s_mg"></div>
+    <p class="rd" id="s_cap"></p>
+    <p class="sub" style="margin:4px 0 0;font-size:13px">Simplified model: one point per round trip, the link carries 10 packets per RTT. Trust the shape, not the digits.</p>
+   </aside>
+  </article>
+
+  <article class="ex">
+   <div class="head"><h3>Partition/Aggregate: why the tail matters</h3><span class="sub">3 min</span><button class="readbtn" data-n="tail" aria-pressed="false">Mark read</button></div>
+   <div class="sheet">
+    <div class="ref"><b>DCTCP</b> pp. 2–3 · §2.1 and Figure 2<a class="plink" href="https://people.csail.mit.edu/alizadeh/papers/dctcp-sigcomm10.pdf#page=2" target="_blank" rel="noopener">Read it in the paper, page 2 ↗</a></div>
+    <div class="margin">The tail = the app's latency</div>
+    <p>Web search, social content and ad selection all use the same pattern: a request is split into pieces, sent down to many workers, and the workers' responses are aggregated back up, often over several layers of aggregators. These are soft real-time applications. After Internet and rendering delays, the backend gets a total budget (the "all-up SLA") of about 230 to 300 ms.</p>
+    <p>To stay inside that budget, each worker gets a <mark>deadline of roughly 10 to 100 ms</mark>. A worker that misses it is <mark>simply left out</mark>, so the result is worse. One request may run the pattern 1 to 4 times, sometimes up to 20, so delays add up. Developers use all the time they are given, which is why the high percentiles are tracked, typically the <mark>99.9th</mark>: if 1 response in 1000 is slow, many users are affected.</p>
+    <ul class="facts"><li>All-up SLA for the backend: 230–300 ms</li><li>Worker deadlines: 10–100 ms</li><li>Latency is tracked at the 99.9th percentile</li></ul>
+    <p class="inour">Notes in our words; quotation marks show the paper's own words.</p>
+   </div>
+   <aside class="vis" aria-label="Interactive figure: partition/aggregate with incast">
+    <div class="vtag">Try it · answers stuck at the aggregator's port</div>
+    <p class="howto"><b>How to read:</b> the query fans out (blue dots); every worker answers at once, and the answers converge on the switch port in front of the aggregator. Green workers made the deadline, red ones lost a packet and are left out.</p>
+    <div class="figw"><svg id="a_svg" viewBox="0 0 680 318" role="img" aria-label="A request fans out from a top-level aggregator to aggregators and workers; the answers converge on one switch port, where some are dropped"><g id="a_scene"></g><g id="a_pk"></g></svg></div>
+    <div class="ctl"><label for="a_sN">Workers per aggregator <input type="range" id="a_sN" min="4" max="16" step="1" value="8" style="width:120px"><span class="o" id="a_oN">8</span></label><label><input type="checkbox" id="a_cB" checked> Long flow already in the queue</label><button id="a_bQ">Send query</button></div>
+    <p class="rd" id="a_rd">Each worker answers with 2 KB (2 packets). The aggregator needs every answer within 10 ms; whatever is late is left out. Press Send query.</p>
+   </aside>
+  </article>
+
+  <article class="ex">
+   <div class="head"><h3>Three impairments of shallow buffers</h3><span class="sub">5 min</span><button class="readbtn" data-n="impair" aria-pressed="false">Mark read</button></div>
+   <div class="sheet">
+    <div class="ref"><b>DCTCP</b> pp. 4–5 · §2.3 (Figures 6 to 9)<a class="plink" href="https://people.csail.mit.edu/alizadeh/papers/dctcp-sigcomm10.pdf#page=4" target="_blank" rel="noopener">Read it in the paper, page 4 ↗</a></div>
+    <div class="margin">3 ways long flows hurt short ones</div>
+    <p>Incast. When many flows converge on one switch port in a short time, the port's buffer overflows and packets are lost, even if each flow is tiny. Partition/aggregate creates exactly this, because the query synchronizes the answers. A 2 KB answer is only 2 packets, so <mark>one loss means a full TCP timeout</mark>, and RTOmin was 300 ms: the answer misses its deadline. In a real incast event (Figure 7), 43 answers totalling about 86 KB, roughly 1 ms of transfer at 1 Gb/s, still lost a packet, because background flows already occupied the queue.</p>
+    <p>Developers worked around it by capping answers at 2 KB and adding random jitter of about 10 ms before answering. Figure 8 shows the price: when jitter was switched off, the median and the 95th percentile dropped by 10×, but <mark>the 99.9th percentile doubled</mark>.</p>
+    <p>Queue buildup. Long greedy TCP flows grow the queue until it drops packets, the familiar sawtooth. Short flows sharing that queue wait behind them <mark>even when nothing is lost</mark>. Intra-rack RTT is about 100 µs without queueing, yet 10% of responses saw 1 to 14 ms of queueing (Figure 9). Shorter timeouts cannot fix this: <mark>the only fix is shorter queues</mark>.</p>
+    <p>Buffer pressure. Because memory is shared between ports, long flows on other ports <mark>eat the pool</mark>, and a burst on this port gets dropped. It looks like incast, but it needs no synchronization.</p>
+    <ul class="facts"><li>RTOmin = 300 ms in the production stack</li><li>Jitter off: ≤ 95th percentile 10× faster, 99.9th percentile 2× slower</li><li>10% of responses see 1–14 ms of queueing</li></ul>
+    <p class="inour">Notes in our words; quotation marks show the paper's own words.</p>
+   </div>
+   <aside class="vis" aria-label="Links to the three problems in the animation above">
+    <div class="vtag">Try it · each impairment in the switch port above</div>
+    <p class="howto"><b>How to read:</b> each button opens the matching tab of the Part 1 animation.</p>
+    <div class="jump">
+     <button data-jump="inc">Incast<span>Many answers converge on one port; one lost packet costs a timeout.</span></button>
+     <button data-jump="qb">Queue buildup<span>A short packet waits behind a long flow, with nothing lost.</span></button>
+     <button data-jump="bp">Buffer pressure<span>Long flows on other ports eat the shared memory.</span></button>
+    </div>
+   </aside>
+  </article>
+ </div>
+<style>
+.trunk{background:var(--panel);border-radius:16px;padding:18px 20px;margin:0 0 22px}
+.tgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.tgrid .figw svg{background:var(--card);border-radius:10px}
+.tsteps{margin:0;padding-left:22px}.tsteps li{margin:0 0 10px;color:var(--mut);font-size:15px;line-height:1.5}.tsteps li.on{color:var(--ink);font-weight:600}
+@media(max-width:900px){.tgrid{grid-template-columns:minmax(0,1fr)}}
+</style>
+ <div class="part" id="part2">
+  <div class="phead">
+   <div>
+    <h2>Part 2 · Solution 1, DCTCP: the network makes the signal</h2>
+    <p>DCTCP adds one thing to each switch (mark packets when the queue passes K) and one thing to each sender (cut in proportion to the marks). Watch the podcast video: it explains the algorithm, why the queue stays small, and what the experiments show.</p>
+   </div>
+   <figure class="vslot">
+    <video controls preload="metadata" playsinline poster="videos/dctcp.jpg" src="videos/dctcp.mp4"></video>
+    <figcaption><span class="he" dir="rtl" lang="he">DCTCP: פריצת דרך</span><span>DCTCP, a breakthrough · 7 min · Hebrew</span></figcaption>
+   </figure>
+  </div>
+ </div>
+ <div class="part" id="part3">
+  <div class="phead">
+   <div>
+    <h2>Part 3 · Solution 2, TIMELY: the edge makes the signal</h2>
+    <p>TIMELY changes nothing in the switches. The sender's NIC timestamps every segment, the receiver's NIC acknowledges in hardware, and the sender reads the round-trip time to the microsecond. Its signal is the slope of that RTT above a fixed baseline. Watch the podcast video: it explains why RTT became usable, the gradient, and Algorithm 1.</p>
+   </div>
+   <figure class="vslot">
+    <video controls preload="metadata" playsinline poster="videos/timely.jpg" src="videos/timely.mp4"></video>
+    <figcaption><span class="he" dir="rtl" lang="he">פרוטוקול TIMELY וגרדיאנט RTT</span><span>TIMELY and the RTT gradient · 7 min · Hebrew</span></figcaption>
+   </figure>
+  </div>
+ </div>
+<style>
+.cmp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin:0 0 10px}
+.cmp table{border-collapse:collapse;width:100%;font-size:15px}
+.cmp th,.cmp td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp thead th{font:700 16px/1.2 "Inter Tight",Inter,sans-serif}.cmp tbody th{width:18%;font-weight:600}
+.cmp thead .cd{color:var(--red)}.cmp thead .ct{color:var(--blue)}
+@media(max-width:600px){.cmp thead{display:none}.cmp tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.cmp th,.cmp td{border:0;padding:3px 0;width:auto}.cmp td::before{content:attr(data-l);display:block;font-size:13px;font-weight:600}.cmp td.cd::before{color:var(--red)}.cmp td.ct::before{color:var(--blue)}.cmp td{color:var(--ink)!important}.cmp tbody th{width:auto}}
+</style>
+ <div class="part" id="part4">
+  <div style="margin-bottom:18px">
+   <h2>Part 4 · Together: one trunk, two signals</h2>
+   <p>Both solutions on the same drawing: the sender always decides; only the source of the signal differs. If you want a recap, the big-picture video is in Part 1.</p>
+  </div>
+  <div class="trunk" id="t4_box">
+   <h3 class="lh">The common schema</h3>
+   <p class="howto"><b>How to read:</b> pick a layer, then press Next step: each step lights up one part of the drawing and explains it beside it. Green packets are short answers, grey the long flow, red is DCTCP (ECN marks), blue is TIMELY (the NIC clock). The box at the bottom left is the sender, who always decides.</p>
+   <div class="seg" id="t4_L" role="group" aria-label="Layer"><button data-l="problem" aria-pressed="false">1 · The problem</button><button data-l="dctcp" aria-pressed="false">2 · + DCTCP</button><button data-l="timely" aria-pressed="false">3 · + TIMELY</button><button data-l="both" aria-pressed="true">4 · Both</button></div>
+   <div class="tgrid">
+    <div class="figw"><svg id="t4_svg" viewBox="0 0 640 318" role="img" aria-label="Common schema with both signals: ECN marks from the switch and timing from the NIC clock, back to the sender"></svg></div>
+    <div><ol class="tsteps" id="t4_steps"></ol><div class="ctl"><button id="t4_prev">← Step</button><button id="t4_next">Next step →</button><button id="t4_all">Show all</button></div></div>
+   </div>
+  </div>
+  <div class="cmp">
+   <h3>Side by side</h3>
+   <table>
+    <thead><tr><th></th><th class="cd">DCTCP (2010)</th><th class="ct">TIMELY (2015)</th></tr></thead>
+    <tbody>
+     <tr><th>Who makes the signal</th><td class="cd" data-l="DCTCP (2010)">The switches: ECN mark when the queue passes K</td><td class="ct" data-l="TIMELY (2015)">The edge: NIC timestamps, RTT measured by the sender</td></tr>
+     <tr><th>Who decides</th><td class="cd" data-l="DCTCP (2010)">The sender: cwnd × (1 − α/2), once per window</td><td class="ct" data-l="TIMELY (2015)">The sender: rate from the RTT slope, per completion</td></tr>
+     <tr><th>Needs</th><td class="cd" data-l="DCTCP (2010)">ECN configured in every switch</td><td class="ct" data-l="TIMELY (2015)">Microsecond NIC timestamps, control of the host stack</td></tr>
+     <tr><th>Strength</th><td class="cd" data-l="DCTCP (2010)">Simple hosts, standard TCP; signal tied to the congested path</td><td class="ct" data-l="TIMELY (2015)">No switch change; sees every queue, the NIC included; multi-bit</td></tr>
+     <tr><th>Weak spot</th><td class="cd" data-l="DCTCP (2010)">One bit per packet; unfair to regular TCP</td><td class="ct" data-l="TIMELY (2015)">Noisy clock or reverse-path delay mislead it; fairness not guaranteed</td></tr>
+     <tr><th>Result</th><td class="cd" data-l="DCTCP (2010)">Same throughput as TCP, about 10× less queue</td><td class="ct" data-l="TIMELY (2015)">About 13× lower tail latency than DCTCP on its testbed</td></tr>
+    </tbody>
+   </table>
+   <p class="sub" style="margin-bottom:0">Today these are combined: the Ultra Ethernet transport (2025) reacts to RTT and ECN together.</p>
+  </div>
+ </div>
+ <div class="ctl" id="pnext" style="margin-top:18px"></div>
+</div></section>
+<style>
+.deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;padding-bottom:10px;scrollbar-width:thin}
+.deck:focus-visible{outline:3px solid var(--red);outline-offset:4px;border-radius:16px}
+.scene{flex:0 0 100%;scroll-snap-align:start;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.scene .pic{background:var(--panel);border-radius:12px;padding:10px;display:grid;place-items:center}
+.scene svg{width:100%;height:auto;max-height:360px}
+.scene .num{font-size:13px;color:var(--mut)}
+.line{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;margin:10px 0}
+.line b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;background:var(--ink);color:var(--bg)}
+.line.b b{background:var(--red);color:#fff}
+.line p{margin:0;font-size:15.5px}
+.key{border-left:3px solid var(--red);padding:6px 12px;background:var(--redsoft);border-radius:0 8px 8px 0;font-size:15px;margin-top:12px}
+.decknav{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.dots{display:flex;gap:6px;flex-wrap:wrap}.dots button{width:14px;height:14px;min-height:14px;padding:0;border-radius:50%;border-width:1.5px}
+.dots button.on{background:var(--red);border-color:var(--red)}
+button.pri{background:var(--ink);color:var(--bg)}
+@media(max-width:860px){.scene{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="stage band" id="s-story"><div class="wrap">
+ <h2>The story in <span id="st_n">14</span> pictures <span class="sub" style="font-size:18px;font-weight:500">· optional recap, 10 min</span></h2>
+ <p>The podcast, as images. Two voices: <b>A</b> asks, <b>B</b> explains. Use the arrows, the dots, or your keyboard's left and right keys.</p>
+ <div class="deck" id="deck" tabindex="0" aria-label="Visual story, scroll sideways"></div>
+ <div class="decknav"><button id="st_prev" aria-label="Previous picture">← Previous</button><button class="pri" id="st_next" aria-label="Next picture">Next →</button><div class="dots" id="st_dots"></div></div>
+ <div class="ctl" style="margin-top:14px;display:none"><button class="pri" id="st_lab">Continue to the lab</button></div>
+</div></section>
+<style>
+/* added: videos, key idea, Part 3 figures, lab, questions */
+.vslot video{width:100%;aspect-ratio:16/9;border-radius:8px;background:#000;display:block}
+.keyidea{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:start;background:var(--card);border:1.5px solid var(--ink);border-left:6px solid var(--red);border-radius:12px;padding:14px 18px;margin:0 0 22px}
+.keyidea .ki{font:700 13px/1 Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--red);padding-top:5px}
+.keyidea p{margin:0;font-size:17px;max-width:none}.keyidea p+p{grid-column:2;font-size:15px;color:var(--mut);margin-top:4px}
+.vbody svg{display:block;width:100%;height:auto;background:var(--card);border-radius:8px}
+.vbody .vl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;font-size:14px;font-weight:500;margin:10px 0 0}.vbody .vl output{font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
+.vbody input[type=range]{width:100%}
+.vbody .vseg{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.vbody .vseg button{min-height:40px;padding:0 12px;font-size:14px}
+.vbody .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.vbody .row button{min-height:40px;font-size:14px}
+.vbody .vcap{font-size:14px;margin:10px 0 0;color:var(--ink)}
+.vbody .vbars{background:var(--card);border-radius:8px;padding:14px}.vbody .vbr{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0;font-size:14px}.vbody .vbr .bar{height:22px;border-radius:4px;background:var(--panel);overflow:hidden}.vbody .vbr .bar i{display:block;height:100%}.vbody .vbr b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.vbody .vchk{background:var(--card);border-radius:8px;padding:8px 12px}.vbody .vck{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:15px;border-bottom:1px solid var(--line)}.vbody .vck:last-child{border:0}.vbody .vck b{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#fff;flex:none}.vbody .vck.yes b{background:var(--ok)}.vbody .vck.no b{background:var(--red)}.vbody .vck.no{color:var(--mut)}
+#s-lab .cases{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+#s-lab .lab{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:18px;align-items:start}
+#s-lab .lctl label{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:14px;font-weight:500;margin:10px 0 2px}
+#s-lab .lctl label span{color:var(--mut);font-variant-numeric:tabular-nums}
+#s-lab .lctl input[type=range]{width:100%}
+#s-lab .lseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#s-lab .lseg button{padding:0 6px}
+#s-lab .fig{position:relative;min-height:220px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+#s-lab .fig canvas{position:absolute;inset:0;width:100%;height:100%}
+#s-lab .fig .lbl{position:absolute;left:12px;top:8px;font-size:13px;font-weight:600;color:var(--mut);pointer-events:none}
+#s-lab .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#s-lab .stat{background:var(--panel);border-radius:10px;padding:8px 12px}
+#s-lab .stat b{display:block;font:700 clamp(20px,2.4vw,26px)/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#s-lab .stat small{font-size:13px;color:var(--mut)}
+#s-lab .row,#s-quiz .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button.red{background:var(--red);border-color:var(--red);color:#fff}
+.task{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.opts{display:grid;gap:6px;margin:8px 0}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:15px;min-height:44px}
+.opt input{margin-top:4px;accent-color:var(--red)}
+.opt.good{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.opt.bad{border-color:var(--red);background:var(--redsoft)}
+.why{display:none;font-size:15px;border-left:3px solid var(--ok);padding:4px 12px;margin-top:6px}.why.show{display:block}
+#s-quiz textarea{width:100%;min-height:96px;font:16px/1.5 Inter,sans-serif;border:1.5px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink)}
+.score{font:700 clamp(34px,5vw,48px)/1 "Inter Tight",sans-serif}
+@media(max-width:860px){#s-lab .lab{grid-template-columns:minmax(0,1fr)}#s-lab .stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.donechk{display:flex;gap:12px;align-items:center;margin:26px 0 0;padding:14px 18px;background:var(--card);border:1.5px dashed var(--mut);border-radius:12px;font-weight:600;font-size:16px;cursor:pointer;max-width:760px}
+.donechk input{width:22px;height:22px;accent-color:var(--ok)}
+.donechk.on{border-style:solid;border-color:var(--ok);background:var(--okbg)}
+.finalbox{margin:26px 0 0;padding:18px 20px;background:var(--card);border:2px solid var(--ink);border-radius:14px;max-width:760px}
+.finalbox h3{margin:0 0 8px}.finalbox ul{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:4px;font-size:15px}
+.finalbox li.ok{color:var(--ok);font-weight:600}.finalbox li.no{color:var(--mut)}
+.finalbox .donechk{margin:0;max-width:none}.finalbox .donechk.dis{opacity:.45;cursor:not-allowed}
+nav.steps a.ckd b{background:var(--ok);border-color:var(--ok);color:#fff}
+</style>
+<section class="stage band" id="s-lab"><div class="wrap">
+ <h2>Lab: watch the queue and the rate over time</h2>
+ <p>N long flows share one 10 Gb/s switch port (base round trip 30 µs). The top graph is the queue at that port, the bottom one the sending rate of each flow, over 30 ms. About 15 minutes: try it, and explain what you see with the rate and the queue.</p>
+ <div class="task"><b>Try this:</b>
+  <ol style="margin:6px 0 0;padding-left:20px;font-size:15px;line-height:1.6">
+   <li>Pick <b>TCP</b> and press Run. Why does the queue look like a sawtooth? What happens to a flow's rate at each tooth?</li>
+   <li>Press <b>Pin as ghost</b>, switch to <b>DCTCP</b> and run again. Same link, same flows: where does the queue sit now, and is the link still full?</li>
+   <li>Run <b>TIMELY</b>. How do the rates behave, and how long is the queue?</li>
+   <li>During a run, press <b>Fire microburst</b> with each protocol. Which queue leaves room for the burst, and which one drops it?</li>
+  </ol></div>
+ <div class="cases" role="tablist" id="caseTabs" style="display:none"></div>
+ <div class="task" id="caseBox" style="display:none"></div>
+ <div class="lab">
+  <div class="card lctl">
+   <div class="lseg" role="group" aria-label="Protocol"><button data-p="tcp">TCP</button><button data-p="dctcp">DCTCP</button><button data-p="timely">TIMELY</button></div>
+   <label for="n">Long flows N <span id="nV"></span></label><input type="range" id="n" min="1" max="20" step="1">
+   <label for="buf">Port buffer (packets) <span id="bufV"></span></label><input type="range" id="buf" min="50" max="400" step="10">
+   <div id="kBox" hidden><label for="K">DCTCP marking threshold K (packets) <span id="KV"></span></label><input type="range" id="K" min="1" max="80" step="1">
+    <label for="gk">Estimation gain g, weight of new marks in α <span id="gkV"></span></label><input type="range" id="gk" min="1" max="6" step="1">
+    <p class="sub" style="margin:2px 0">Paper: g = 1/16. Guideline: K &gt; C×RTT/7 ≈ 3.6 packets here.</p></div>
+   <div id="tBox" hidden><label for="tl">TIMELY T<sub>low</sub> (µs) <span id="tlV"></span></label><input type="range" id="tl" min="30" max="200" step="5">
+    <label for="th">TIMELY T<sub>high</sub> (µs) <span id="thV"></span></label><input type="range" id="th" min="60" max="600" step="10">
+    <label for="noise">RTT measurement noise σ (µs) <span id="noiseV"></span></label><input type="range" id="noise" min="0" max="50" step="1">
+    <p class="sub" style="margin:2px 0">RTT baseline (no queue) = 30 µs. β = 0.8, δ = 10 Mb/s, 16 KB segments, HAI after 5 negative gradients.</p></div>
+   <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:6px" hidden>
+    <label style="display:flex;gap:10px;align-items:center;font-weight:600;min-height:44px"><input type="checkbox" id="qon">Scatter-gather queries (incast)</label>
+    <div id="qBox"><label for="wk">Workers answering each query <span id="wkV"></span></label><input type="range" id="wk" min="10" max="60" step="5">
+    <label for="rk">Response size per worker <span id="rkV"></span></label><input type="range" id="rk" min="1" max="8" step="1">
+    <p class="sub" style="margin:2px 0">A query every 2 ms from t = 6 ms. Deadline 1 ms. A lost packet costs RTOmin = 10 ms.</p></div></div>
+   <label for="bs">Microburst size (packets) <span id="bsV"></span></label><input type="range" id="bs" min="10" max="200" step="10">
+   <div class="row"><button class="pri" id="run">Run 30 ms</button><button id="pause">Pause</button><button class="red" id="burst">Fire microburst</button><button id="pin">Pin as ghost</button></div>
+   <p class="sub" style="margin:6px 0 0">A run lasts 30 ms of network time (about 3 s on screen). Fire microbursts while it runs; after it ends, a burst starts a fresh run at 15 ms.</p>
+  </div>
+  <div>
+   <div class="fig"><div class="lbl" id="qLbl">Queue at the bottleneck port (packets)</div><canvas id="qc"></canvas></div>
+   <div class="fig" style="min-height:180px"><div class="lbl">Sending rate per flow (Gb/s)</div><canvas id="rc"></canvas></div>
+   <div class="stats" id="stats"></div><div id="game" aria-live="polite" hidden></div>
+  </div>
+ </div>
+ <div class="row"><button class="pri" id="lab_next">Continue to the questions</button></div>
+</div></section>
+<section class="stage band" id="s-quiz"><div class="wrap">
+ <h2>Questions</h2>
+ <p>Five questions about the problem itself: four quick checks, then one open question to answer in a few sentences. Bring your answer to class: we will use it.</p>
+ <div id="quiz"></div>
+ <div class="card" style="margin-top:18px">
+  <h3>Open question</h3><div id="disc"></div>
+ </div>
+ <div class="card" style="margin-top:18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center">
+  <div class="score" id="score">0 / 4</div>
+  <div><p style="margin:0">Your answers and notes stay in this browser. Copy them to send to the presenters before class.</p>
+   <div class="row"><button class="pri" id="copy">Copy my answers</button><button id="resetQ">Reset answers</button><span class="sub" id="copyMsg" aria-live="polite"></span></div></div>
+ </div>
+ <div class="row"><button id="quiz_next">Optional: continue to the visual story</button></div>
+</div></section>
+</main>
+
+<style>
+footer{background:var(--panel)}
+.next{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0 14px}
+.next div{background:var(--card);border:1px dashed var(--mut);border-radius:12px;padding:12px 14px;font-size:15px}.next b{display:block;font-family:"Inter Tight",sans-serif;font-size:17px}
+</style>
+<footer class="band">
+ <div class="wrap">
+<p class="sub">Sources: Alizadeh et al., "Data Center TCP (DCTCP)", SIGCOMM 2010; Mittal et al., "TIMELY: RTT-based Congestion Control for the Datacenter", SIGCOMM 2015. The animations are simplified models, not reproductions of the papers' testbeds.</p>
+ </div>
+</footer>
+
+<script>
+{
+const NS='http://www.w3.org/2000/svg',$=i=>document.getElementById(i);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mkRng=s=>{let x=s;return()=>{x=x*16807%2147483647;return (x-1)/2147483646}};
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+function tx(p,x,y,s,c,an){const e=el('text',{x,y,class:c||'ts','text-anchor':an||'start','dominant-baseline':'central'},p);e.textContent=s;return e}
+function bx(p,x,y,w,h,k,t,sub){const g=el('g',{class:'k-'+k},p);el('rect',{x,y,width:w,height:h,rx:6},g);if(sub){tx(g,x+w/2,y+h/2-8,t,'th','middle');g.sub=tx(g,x+w/2,y+h/2+9,sub,'ts','middle')}else tx(g,x+w/2,y+h/2,t,'th','middle');return g}
+function ar(p,x1,y1,x2,y2){el('line',{x1,y1,x2,y2,class:'arr','marker-end':'url(#arM)'},p)}
+function watch(node){const v={on:true};if('IntersectionObserver' in window){const io=new IntersectionObserver(e=>{v.on=e[0].isIntersecting});io.observe(node)}return v}
+
+const store={get(k,d){try{const v=localStorage.getItem('ccl_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('ccl_'+k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- theme button ---------- */
+{
+const root=document.documentElement,mq=matchMedia('(prefers-color-scheme: dark)');
+const eff=()=>root.dataset.theme||(mq.matches?'dark':'light');
+const lab=()=>{$('themeBtn').textContent=eff()==='dark'?'Light mode':'Dark mode'};
+const saved=store.get('theme',null);if(saved)root.dataset.theme=saved;lab();
+$('themeBtn').onclick=()=>{const t=eff()==='dark'?'light':'dark';root.dataset.theme=t;store.set('theme',t);lab()};
+if(mq.addEventListener)mq.addEventListener('change',lab);
+}
+
+/* ---------- stages and parts ---------- */
+function markDone(){const r=store.get('read',{}),core=[...document.querySelectorAll('.readbtn:not([data-opt])')];document.querySelector('nav.steps a[data-s="read"]').classList.toggle('done',core.length>0&&core.every(b=>r[b.dataset.n]));const sn=document.querySelectorAll('#deck .scene').length;document.querySelector('nav.steps a[data-s="story"]').classList.toggle('done',sn>0&&store.get('seen',0)>=sn-1)}
+{
+const stages=['read','story','lab','quiz'];
+const show=()=>{const h=location.hash.slice(1),st=stages.includes(h)?h:'read';stages.forEach(x=>$('s-'+x).classList.toggle('on',x===st));document.querySelectorAll('nav.steps a').forEach(a=>{a.classList.toggle('on',a.dataset.s===st);a.setAttribute('aria-current',a.dataset.s===st?'step':'false')})};
+addEventListener('hashchange',()=>{show();const n=document.querySelector('nav.steps');scrollTo({top:n.offsetTop})});
+show();
+const P=['1','2','3','4'],names={1:'1 · The problem',2:'2 · DCTCP',3:'3 · TIMELY',4:'4 · Together'};
+let cur=String(store.get('part','1'));if(!P.includes(cur))cur='1';
+const setPart=(p,scroll)=>{cur=p;store.set('part',p);P.forEach(x=>$('part'+x).classList.toggle('on',x===p));$('ptabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p));
+ const nx=P[P.indexOf(p)+1];$('pnext').innerHTML=nx?`<button id="pnx">Next: ${names[nx]}</button>`:'<button id="pnx">Continue to the lab</button>';
+ $('pnx').onclick=()=>{if(nx)setPart(nx,true);else location.hash='lab'};
+ if(scroll)$('ptabs').scrollIntoView({behavior:RM?'auto':'smooth',block:'start'})};
+$('ptabs').querySelectorAll('button').forEach(b=>b.onclick=()=>setPart(b.dataset.p,false));
+setPart(cur,false);
+}
+
+/* ---------- small chart helper ---------- */
+function chart(o){const W=o.W||600,H=o.H||220,l=44,r=16,t=24,b=26;const X=x=>l+(W-l-r)*(x-o.x0)/(o.x1-o.x0),Y=y=>t+(H-t-b)*(1-(Math.min(Math.max(y,o.y0),o.y1)-o.y0)/(o.y1-o.y0));
+ let s=o.yl?`<text class="ts" x="${l}" y="10" dominant-baseline="central">${o.yl}</text>`:'';
+ for(const v of o.yt||[])s+=`<line x1="${l}" x2="${W-r}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:var(--line)" stroke-width="1"/><text class="ts" x="${l-6}" y="${Y(v).toFixed(1)}" text-anchor="end" dominant-baseline="central">${v}</text>`;
+ for(const [v,lab,an] of o.xt||[])s+=`<text class="ts" x="${X(v).toFixed(1)}" y="${H-9}" text-anchor="${an||'middle'}" dominant-baseline="central">${lab}</text>`;
+ for(const h of o.hl||[])s+=`<line x1="${l}" x2="${W-r}" y1="${Y(h.y).toFixed(1)}" y2="${Y(h.y).toFixed(1)}" style="stroke:${h.col}" stroke-dasharray="${h.dash||'6 4'}" stroke-width="1.2"/>`+(h.lab?`<text class="ts" x="${W-r-4}" y="${(Y(h.y)-10).toFixed(1)}" text-anchor="end" dominant-baseline="central" style="fill:${h.col};font-weight:600">${h.lab}</text>`:'');
+ for(const se of o.series)if(se.pts.length>1)s+=`<polyline fill="none" style="stroke:${se.col}" stroke-width="${se.w||2.4}" stroke-linejoin="round" points="${se.pts.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/>`;
+ return{s,X,Y}}
+
+/* ---------- stage 2: the visual story ---------- */
+{
+const ax=(x1,y1,x2,y2,col='var(--ink)')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2" marker-end="url(#ar)"/>`;
+const defs=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--ink)"/></marker></defs>`;
+const T=(x,y,s,o='')=>`<text x="${x}" y="${y}" font-family="Inter" ${/font-size/.test(o)?'':'font-size="14"'} ${/fill=/.test(o)?'':'fill="var(--ink)"'} ${o}>${s}</text>`;
+const box=(x,y,w,h,fill='var(--card)',st='var(--ink)')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${fill}" stroke="${st}" stroke-width="1.5"/>`;
+function queueBox(x,y,n,max,hot){let s=box(x,y,40,150,'var(--card)');const h=150*n/max;s+=`<rect x="${x+3}" y="${y+150-h+2}" width="34" height="${Math.max(0,h-5)}" rx="4" fill="${hot?'var(--red)':'var(--tcp)'}"/>`;return s}
+const scenes=[
+ {t:'Part 1 · DCTCP (2010)',h:'A query is only as fast as its slowest worker',svg:()=>{let s=defs+box(240,16,120,40)+T(300,41,'Aggregator','text-anchor="middle" font-weight="600"');
+   for(let i=0;i<6;i++){const x=30+i*92;s+=box(x,190,72,40,i===4?'var(--redsoft)':'var(--card)',i===4?'var(--red)':'var(--ink)')+T(x+36,215,i===4?'late':'worker','text-anchor="middle"')+`<line x1="${x+36}" y1="188" x2="300" y2="58" stroke="${i===4?'var(--red)':'var(--line)'}" stroke-width="2"/>`}
+   s+=T(300,272,'deadline 10–100 ms per worker; one lost packet waits RTOmin = 300 ms','text-anchor="middle" fill="var(--mut)"');return s},
+  l:[['A','Why do data center applications care so much about latency?'],['B','Web search, ads and social feeds use partition/aggregate: a request fans out to many workers and the answers are merged. Each worker gets a deadline of roughly 10 to 100 ms. A late answer is simply left out, so result quality drops.'],['A','So the average is not the right number.'],['B','No. They track the 99.9th percentile, because 1 query in 1000 hitting a slow worker still affects many users.']],k:'Latency, and especially tail latency, is the metric. Throughput for long update flows must also stay high.'},
+ {t:'Part 1 · DCTCP',h:'Three impairments',svg:()=>{let s=defs;const P=[[20,'Incast','synchronized senders'],[215,'Queue buildup','short behind long'],[410,'Buffer pressure','other ports eat pool']];
+   P.forEach(([x,a,b],i)=>{s+=box(x,20,170,230,'var(--card)')+T(x+85,46,a,'text-anchor="middle" font-weight="700"')+T(x+85,66,b,'text-anchor="middle" font-size="12" fill="var(--mut)"');
+    if(i===0){for(let j=0;j<5;j++)s+=ax(x+25+j*30,78,x+85,112,'var(--red)');s+=queueBox(x+65,95,95,100,true)}
+    if(i===1){s+=queueBox(x+65,95,80,100,false)+`<rect x="${x+68}" y="230" width="34" height="12" rx="3" fill="var(--red)"/>`+T(x+85,90,'long flow','text-anchor="middle" font-size="12"')}
+    if(i===2){s+=queueBox(x+25,95,120,140,false)+queueBox(x+105,95,30,140,true)+T(x+125,90,'victim','text-anchor="middle" font-size="12" fill="var(--red)"')}});return s},
+  l:[['A','What goes wrong, concretely?'],['B','Three things. Incast: 43 workers answer at once, the port to the aggregator overflows, a 2 KB answer loses a packet and waits a 300 ms timeout.'],['B','Queue buildup: even with no loss at all, a short query packet waits behind a long flow\'s queue, up to 14 ms in their measurements.'],['B','Buffer pressure: the top-of-rack switch shares about 4 MB of memory between all its ports. Long update flows of 1 to 50 MB on other ports fill that pool, so a burst of 2 KB answers on this port finds no room and is dropped (DCTCP §2.2).']],k:'All three disappear if queues are kept short. Only queue buildup happens without any loss, so shorter timeouts cannot fix it.'},
+ {t:'Part 1 · DCTCP',h:'Before DCTCP: what engineers tried, and why it was not enough',svg:()=>{let s=defs;const rows=[['Shorter RTOmin (300 → 10 ms)','helps incast timeouts; does nothing for queue buildup, where nothing is lost'],['Application jitter (random delay ≈ 10 ms)','desynchronizes answers, but raises the median for everyone'],['Cap each answer at 2 KB','fewer bursts, but the application is told what it may send'],['Deep-buffer switches','fewer drops, but longer queues and a much higher price'],['RED or PI with ECN, TCP unchanged','TCP still halves: queues oscillate, parameters are hard to tune']];
+   rows.forEach((r,i)=>{const y=14+i*52;s+=box(16,y,568,44,'var(--card)','var(--line)')+T(30,y+19,'✕  '+r[0],'font-weight="700" font-size="13" fill="var(--red)"')+T(50,y+36,r[1],'font-size="12.5" fill="var(--mut)"')});return s},
+  l:[['A','Engineers knew about incast. What did they do?'],['B','They patched around it. Production developers limited answers to 2 KB and added random jitter to responses. In the paper\'s Figure 8, turning jitter off cut the 95th and lower percentiles by 10× but doubled the 99.9th: they were trading the median against the tail.'],['A','And on the network side?'],['B','Shorter timeouts only fix losses, not queueing. Deep buffers cost money and add delay. RED marks earlier but TCP still halves. Facebook reportedly even built its own UDP-based congestion control. The real fix had to change how senders react.']],k:'The bottleneck was the sender\'s binary reaction combined with shallow shared buffers, not any single switch setting.'},
+ {t:'Part 1 · DCTCP',h:'TCP fills the buffer, then halves',svg:()=>{let s=defs+`<line x1="50" y1="240" x2="570" y2="240" stroke="var(--ink)"/><line x1="50" y1="240" x2="50" y2="20" stroke="var(--ink)"/>`;
+   let p='';for(let i=0;i<5;i++){const x=60+i*100;p+=`${x},150 ${x+95},40 `}s+=`<polyline points="${p}" fill="none" stroke="var(--tcp)" stroke-width="3"/>`;
+   s+=`<line x1="50" x2="570" y1="40" y2="40" stroke="var(--red)" stroke-dasharray="6 5"/>`+T(565,34,'buffer limit: drop','text-anchor="end" fill="var(--red)"')+T(60,262,'time →','fill="var(--mut)"')+T(56,16,'queue','fill="var(--mut)"');
+   s+=T(300,200,'cwnd ← cwnd / 2 on every loss or ECN mark','text-anchor="middle" font-weight="600"');return s},
+  l:[['A','Why does standard TCP keep queues so long?'],['B','It only reacts to the presence of congestion, not to its extent. It grows until a packet is dropped, then cuts its window in half. With few flows, halving creates a big mismatch with capacity, so the queue swings between empty and full.'],['A','Would RED with ECN help?'],['B','The paper tried it. RED marks earlier, but TCP still halves, so queues keep oscillating and RED needed twice DCTCP\'s buffer for the same throughput.']],k:'The problem is the sender\'s reaction (halving), not only the switch.'},
+ {t:'Part 1 · DCTCP',h:'The DCTCP loop: one bit per packet, many bits per window',svg:()=>{let s=defs+box(20,100,120,60)+T(80,135,'Sender','text-anchor="middle" font-weight="600"')+box(240,90,120,80,'var(--card)','var(--red)')+T(300,120,'Switch','text-anchor="middle" font-weight="600"')+T(300,145,'mark if q > K','text-anchor="middle" fill="var(--red)" font-size="13"')+box(460,100,120,60)+T(520,135,'Receiver','text-anchor="middle" font-weight="600"');
+   s+=ax(142,118,238,118)+ax(362,118,458,118,'var(--red)')+ax(458,150,142,150,'var(--ink)');
+   s+=T(300,200,'ACKs echo the marks (ECN-Echo)','text-anchor="middle" fill="var(--mut)"')+T(80,230,'α ← (1 − g)·α + g·F','text-anchor="middle" font-weight="600"')+T(80,252,'cwnd ← cwnd·(1 − α/2)','text-anchor="middle" font-weight="600"');return s},
+  l:[['A','What exactly changes in DCTCP?'],['B','Three small pieces. The switch marks a packet if the instantaneous queue is above one threshold K. The receiver echoes each mark accurately back. The sender counts F, the fraction of its packets marked in the last window, and keeps a moving average α with gain g = 1/16.'],['A','And then?'],['B','Once per window it cuts cwnd by α/2. Few marks: a gentle trim. Every packet marked, α = 1: it halves, just like TCP. About 30 lines of code in the TCP stack.']],k:'The key contribution is turning a stream of single-bit marks into a multi-bit estimate of how congested the port is.'},
+ {t:'Part 1 · DCTCP',h:'Try it: proportional versus binary reaction',interactive:'alpha',svg:()=>defs+box(20,20,560,240,'var(--card)'),
+  l:[['A','How different is the reaction in practice?'],['B','Move the slider. α is the fraction of marked packets DCTCP has seen. TCP reacts the same way whatever α is.']],k:'DCTCP equals TCP only when every packet is marked (α = 1). Otherwise it backs off just enough.'},
+ {t:'Part 1 · DCTCP',h:'Why the queue stays near K',svg:()=>{let s=defs+`<line x1="50" y1="240" x2="570" y2="240" stroke="var(--ink)"/><line x1="50" y1="240" x2="50" y2="20" stroke="var(--ink)"/>`;
+   let p='';for(let i=0;i<6;i++){const x=60+i*85;p+=`${x},160 ${x+80},128 `}s+=`<polyline points="${p}" fill="none" stroke="var(--red)" stroke-width="3"/><line x1="50" x2="570" y1="140" y2="140" stroke="var(--ink)" stroke-dasharray="6 5"/>`+T(565,152,'K','text-anchor="end" font-weight="700"');
+   s+=T(70,90,'Qmax = K + N','font-weight="700" font-size="16"')+T(70,112,'oscillation ~ O(√(C×RTT))  instead of TCP\'s O(C×RTT)','fill="var(--mut)"')+T(70,215,'Rule: K &gt; C×RTT / 7 keeps the queue from emptying','font-weight="600"');return s},
+  l:[['A','Can we prove the queue stays small?'],['B','Their fluid analysis takes N synchronized flows on one link of capacity C. The queue crosses K for exactly one RTT per cycle, which gives α ≈ √(2/W*), a maximum queue of K + N, and an oscillation that grows like √(C×RTT) rather than C×RTT.'],['A','What does that buy us?'],['B','K can be tiny without emptying the queue: about one seventh of the bandwidth-delay product. In practice bursty NICs pushed them to K = 20 packets at 1 Gb/s and 65 at 10 Gb/s.']],k:'You cannot control the queue exactly at these speeds, only its distribution, and α is one point of that distribution.'},
+ {t:'Part 1 · DCTCP',h:'What DCTCP delivered',svg:()=>{let s=defs;const rows=[['Queue at 1 Gb/s, 2 long flows','TCP ≈ 10× larger, swings to ~700 KB','DCTCP stable ≈ K + N'],['Throughput','same as TCP: 0.95 Gb/s','90% less buffer'],['Incast, 10:1 to 40:1','TCP timeouts above ~10 senders','no timeouts with dynamic buffers'],['Benchmark from production','10× background traffic','10× query traffic, no timeouts']];
+   rows.forEach((r,i)=>{const y=30+i*58;s+=box(20,y,560,48,'var(--card)','var(--line)')+T(34,y+20,r[0],'font-weight="700" font-size="13"')+T(34,y+39,r[1],'fill="var(--mut)" font-size="13"')+T(566,y+30,r[2],'text-anchor="end" fill="var(--red)" font-weight="600" font-size="13"')});return s},
+  l:[['A','Did it work on real hardware?'],['B','Yes, on 1 and 10 Gb/s commodity switches, with a real implementation, no simulation in the evaluation. Same throughput as TCP with about 90% less buffer, far fewer incast timeouts, and short flows protected from background traffic.'],['A','Any costs?'],['B','Convergence is 2 to 3 times slower than TCP, and DCTCP is not fair to normal TCP, so the two must be isolated. It also needs ECN marking configured in every switch.']],k:'DCTCP became the standard reference for data center congestion control.'},
+ {t:'Part 2 · TIMELY (2015)',h:'Five years later: can we just read the clock?',svg:()=>{let s=defs+`<line x1="50" y1="240" x2="570" y2="240" stroke="var(--ink)"/>`;
+   const cdf=(x0,sp,col)=>{let p='';for(let i=0;i<=40;i++){const v=i/40;p+=`${(x0+sp*Math.tan((v-.5)*2.6)/3.6).toFixed(1)},${(240-200*v).toFixed(1)} `}return `<polyline points="${p}" fill="none" stroke="${col}" stroke-width="3"/>`};
+   s+=cdf(200,40,'var(--red)')+cdf(360,230,'var(--tcp)')+T(185,110,'NIC hardware timestamps','text-anchor="end" fill="var(--red)" font-weight="600"')+T(440,120,'kernel TCP timestamps','fill="var(--mut)" font-weight="600"')+T(300,265,'RTT on an idle network (CDF), after TIMELY Fig. 1','text-anchor="middle" fill="var(--mut)" font-size="13"');return s},
+  l:[['A','DCTCP said delay is too noisy to use. What changed?'],['B','The hardware. Modern NICs timestamp packets and generate acknowledgments in hardware, with microsecond accuracy, so the operating system noise disappears.'],['A','Is the RTT then a good proxy for the queue?'],['B','Their incast experiment shows the RTT distribution measured at the hosts almost exactly matches the switch queue converted to time, while ECN marks correlate weakly with it.']],k:'RTT measures latency directly, sums every queue on the path (NIC included), works with PFC and priorities, and needs no switch support.'},
+ {t:'Part 2 · TIMELY',h:'What exactly is the RTT?',svg:()=>{let s=defs;const parts=[['serialization','subtracted',130,'var(--tcp)'],['propagation','fixed: minRTT',130,'var(--panel)'],['receiver','≈ 0 (HW ACK)',90,'var(--line)'],['queueing','the only variable',190,'var(--red)']];let x=30;
+   parts.forEach(p=>{s+=`<rect x="${x}" y="90" width="${p[2]}" height="50" fill="${p[3]}" stroke="var(--ink)"/>`+T(x+p[2]/2,80,p[0],'text-anchor="middle" font-size="12" font-weight="600"')+T(x+p[2]/2,160,p[1],'text-anchor="middle" font-size="12" fill="var(--mut)"');x+=p[2]});
+   s+=T(95,121,'✕','text-anchor="middle" font-size="22" font-weight="700"')+T(300,210,'RTT = t_completion − t_send − segment size / NIC line rate','text-anchor="middle" font-weight="700"')+T(300,240,'64 KB at 10 Gb/s = 51 µs · one 1500 B packet queued = 1.2 µs','text-anchor="middle" fill="var(--mut)"');return s},
+  l:[['A','How does TIMELY define the RTT?'],['B','It sends segments of up to 64 KB as one burst and gets one completion per segment. It subtracts the serialization time, so the signal does not depend on segment size. What is left is fixed propagation plus queueing.'],['A','And why a rate instead of a window?'],['B','The bandwidth-delay product is tiny: 51 µs at 10 Gb/s is one 64 KB message. A window of one or two bursts gives no fine control, so TIMELY paces segments at a target rate.']],k:'TIMELY needs to see changes of about one microsecond: this is why the NIC hardware matters.'},
+ {t:'Part 2 · TIMELY',h:'React to the slope, not the level',svg:()=>{let s=defs+`<line x1="50" y1="240" x2="570" y2="240" stroke="var(--ink)"/><line x1="50" y1="240" x2="50" y2="20" stroke="var(--ink)"/>`;
+   s+=`<path d="M60,200 C150,200 190,90 280,80 S430,170 560,150" fill="none" stroke="var(--red)" stroke-width="3"/>`;
+   s+=`<line x1="130" y1="215" x2="230" y2="105" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4"/>`+T(350,72,'slope &gt; 0: y &gt; C, queue grows','font-weight="600"')+T(380,200,'slope &lt; 0: queue drains','font-weight="600"')+T(56,16,'queueing delay q(t)','fill="var(--mut)"');
+   s+=T(300,40,'dq/dt = (y(t) − C) / C','text-anchor="middle" font-weight="700" font-size="17"');return s},
+  l:[['A','Why not aim for a target queue, like TCP Vegas or FAST?'],['B','Kelly and coauthors showed you cannot control a queue that is shorter in time than the control loop. Here the loop is at least 51 µs and one packet is 1.2 µs, so the queue moves by dozens of packets before the sender hears anything.'],['A','So TIMELY watches the derivative instead.'],['B','If N hosts send a total rate y into a queue that drains at C, the queueing delay grows at (y − C)/C. The RTT gradient is therefore a direct, dimensionless estimate of the rate error, which TIMELY drives to zero.']],k:'The same idea as RCP, XCP or QCN (feedback on rate mismatch), but obtained end to end with no switch support. It needs a non-empty queue to see anything.'},
+ {t:'Part 2 · TIMELY',h:'Algorithm 1: three zones',svg:()=>{let s=defs+`<rect x="40" y="70" width="140" height="80" fill="color-mix(in srgb,var(--ok) 25%,transparent)"/><rect x="180" y="70" width="240" height="80" fill="var(--panel)"/><rect x="420" y="70" width="150" height="80" fill="var(--redsoft)"/>`;
+   s+=`<line x1="40" x2="570" y1="150" y2="150" stroke="var(--ink)" stroke-width="2"/>`+T(305,175,'measured RTT →','text-anchor="middle" fill="var(--mut)"');
+   s+=`<line x1="180" x2="180" y1="60" y2="160" stroke="var(--ink)" stroke-width="2"/><line x1="420" x2="420" y1="60" y2="160" stroke="var(--red)" stroke-width="2"/>`+T(180,52,'T_low = 50 µs','text-anchor="middle" font-weight="600"')+T(420,52,'T_high = 500 µs','text-anchor="middle" font-weight="600" fill="var(--red)"');
+   s+=T(110,105,'R ← R + δ','text-anchor="middle" font-weight="700"')+T(300,98,'gradient ≤ 0: R ← R + N·δ','text-anchor="middle" font-weight="700" font-size="13"')+T(300,124,'gradient &gt; 0: R ← R(1 − β·g)','text-anchor="middle" font-weight="700" font-size="13"')+T(495,100,'R ← R·(1 − β·','text-anchor="middle" font-weight="700" font-size="13"')+T(495,122,'(1 − T_high/RTT))','text-anchor="middle" font-weight="700" font-size="13"');
+   s+=T(300,215,'g = EWMA(new RTT − previous RTT) / minRTT · N = 5 after 5 negative gradients (HAI)','text-anchor="middle" fill="var(--mut)" font-size="13"');return s},
+  l:[['A','Walk me through the algorithm.'],['B','Every completion gives a new RTT. Compute the difference with the previous one, smooth it with an EWMA, divide by minRTT to get a normalized gradient.'],['B','Below T_low, increase additively: those spikes are just 64 KB bursts colliding. Above T_high, cut using the instantaneous RTT: a large precise sample is sure congestion. In between, follow the gradient: add δ (five times δ in HAI mode) if it is negative, otherwise multiply by 1 − β·gradient.'],['A','And fairness?'],['B','It is AIMD again. All flows at one bottleneck see the same gradient, so faster flows lose more in absolute terms (Chiu and Jain).']],k:'T_low filters burst noise; T_high bounds latency and covers the case of a high but flat queue, where the gradient is zero.'},
+ {t:'Part 2 · TIMELY',h:'Results, and the two papers side by side',svg:()=>{let s=defs;const rows=[['DCTCP','19.5 Gb/s','598 µs','1490 µs'],['PFC only','19.5 Gb/s','658 µs','1036 µs'],['TIMELY','19.4 Gb/s','61 µs','116 µs']];
+   s+=T(40,34,'Incast, 40 flows into 20 Gb/s (TIMELY Table 1)','font-weight="700"')+T(330,64,'throughput','text-anchor="end" fill="var(--mut)" font-size="13"')+T(440,64,'avg RTT','text-anchor="end" fill="var(--mut)" font-size="13"')+T(560,64,'99th pct RTT','text-anchor="end" fill="var(--mut)" font-size="13"');
+   rows.forEach((r,i)=>{const y=96+i*40,hot=i===2;s+=T(40,y,r[0],`font-weight="700" ${hot?'fill="var(--red)"':''}`)+T(330,y,r[1],'text-anchor="end"')+T(440,y,r[2],'text-anchor="end"')+T(560,y,r[3],`text-anchor="end" font-weight="700" ${hot?'fill="var(--red)"':''}`)});
+   s+=`<line x1="40" x2="560" y1="72" y2="72" stroke="var(--line)"/>`+T(300,240,'≈ 13× lower tail latency than DCTCP for the same throughput','text-anchor="middle" font-weight="600"');return s},
+  l:[['A','So TIMELY wins?'],['B','On their testbed, yes: the same throughput with about 13 times lower tail latency than DCTCP, fair shares (Jain index 0.953) and no PFC pauses. At scale it halves the median RTT and stops PFC from spreading incast congestion.'],['A','What should the class remember about the trade-off?'],['B','DCTCP needs switch support (ECN at K) but only a coarse signal. TIMELY needs no switch support but a precise NIC clock, and has more knobs: T_low, T_high, β, δ, α. Later work showed its gradient zone has no unique fixed point, so fairness is not guaranteed; Google\'s successor Swift returned to a target delay.']],k:'Two answers to one question: which signal tells a sender how much to slow down? DCTCP: a fraction of ECN marks. TIMELY: the slope of a precisely measured RTT.'}
+];
+const deck=$('deck'),dots=$('st_dots');
+$('st_n').textContent=scenes.length;
+deck.innerHTML=scenes.map((s,i)=>`<article class="scene" aria-label="Picture ${i+1} of ${scenes.length}"><div class="pic"><svg viewBox="0 0 600 280" role="img" aria-label="${s.h}">${s.svg()}</svg></div><div><div class="num">${i+1} / ${scenes.length} · ${s.t}</div><h3 style="font-size:22px;margin-top:4px">${s.h}</h3>${s.l.map(l=>`<div class="line ${l[0]==='B'?'b':''}"><b>${l[0]}</b><p>${l[1]}</p></div>`).join('')}${s.interactive?`<div id="st_${s.interactive}Box"></div>`:''}<div class="key">${s.k}</div></div></article>`).join('');
+dots.innerHTML=scenes.map((s,i)=>`<button aria-label="Go to picture ${i+1}" data-i="${i}"></button>`).join('');
+let cur=0,lock=0;
+const mark=()=>{dots.querySelectorAll('button').forEach((b,j)=>b.classList.toggle('on',j===cur));if(cur>store.get('seen',0)){store.set('seen',cur);markDone()}};
+const go=i=>{cur=Math.max(0,Math.min(scenes.length-1,i));lock=Date.now()+800;deck.scrollTo({left:deck.children[cur].offsetLeft-deck.children[0].offsetLeft,behavior:RM?'auto':'smooth'});mark()};
+$('st_prev').onclick=()=>go(cur-1);$('st_next').onclick=()=>go(cur+1);
+dots.querySelectorAll('button').forEach(b=>b.onclick=()=>go(+b.dataset.i));
+deck.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();go(cur+1)}if(e.key==='ArrowLeft'){e.preventDefault();go(cur-1)}});
+if('IntersectionObserver' in window){const sio=new IntersectionObserver(es=>{if(Date.now()<lock)return;for(const e of es)if(e.isIntersecting&&e.intersectionRatio>.6){cur=[...deck.children].indexOf(e.target);mark()}},{root:deck,threshold:[.6]});[...deck.children].forEach(c=>sio.observe(c))}
+mark();
+$('st_lab').onclick=()=>{location.hash='lab'};
+{const sc=deck.children[scenes.findIndex(x=>x.interactive==='alpha')].querySelector('svg'),ab=$('st_alphaBox');
+ ab.innerHTML='<label for="st_al" style="display:grid;grid-template-columns:1fr auto;font-weight:600;margin-top:8px">α, fraction of marked packets <span id="st_alV"></span></label><input type="range" id="st_al" min="0" max="1" step="0.05" value="0.2" style="width:100%">';
+ const al=$('st_al');
+ const draw=()=>{const a=+al.value;$('st_alV').textContent=a.toFixed(2);const w=40,dw=w*(1-a/2),tw=w/2;const X=v=>60+460*v/40;
+  sc.innerHTML=defs+T(40,40,'Window before the cut: 40 packets','font-weight="700"')+
+   T(40,90,'TCP','font-weight="700"')+`<rect x="60" y="100" width="${X(40)-60}" height="26" rx="4" fill="var(--panel)"/><rect x="60" y="100" width="${X(tw)-60}" height="26" rx="4" fill="var(--tcp)"/>`+T(60,146,tw.toFixed(0)+' packets','font-weight="600"')+
+   T(40,170,'DCTCP','font-weight="700" fill="var(--red)"')+`<rect x="60" y="180" width="${X(40)-60}" height="26" rx="4" fill="var(--panel)"/><rect x="60" y="180" width="${X(dw)-60}" height="26" rx="4" fill="var(--red)"/>`+T(60,226,dw.toFixed(1)+' packets','font-weight="600" fill="var(--red)"')+
+   T(300,262,`cwnd × (1 − α/2) = 40 × ${(1-a/2).toFixed(3)}`,'text-anchor="middle" fill="var(--mut)"')};
+ al.oninput=draw;draw()}
+}
+
+/* ---------- mark read ---------- */
+{
+const btns=[...document.querySelectorAll('.readbtn')];
+const paint=()=>{const r=store.get('read',{});let n=0;const core=btns.filter(b=>!b.dataset.opt);btns.forEach(b=>{const on=!!r[b.dataset.n];if(!b.dataset.opt)n+=on;b.setAttribute('aria-pressed',on);b.textContent=on?'Read ✓':'Mark read'});
+ $('r_bar').style.width=(100*n/core.length)+'%';$('r_txt').textContent=`${n} of ${core.length} core notes read · notes marked Optional are extra`;markDone()};
+btns.forEach(b=>b.onclick=()=>{const r=store.get('read',{});if(r[b.dataset.n])delete r[b.dataset.n];else r[b.dataset.n]=1;store.set('read',r);paint()});
+paint();
+}
+
+/* ---------- hero: five questions ---------- */
+{
+const QT=['What do we want to achieve?','Who knows there is a problem?','Who tells whom, and how?','Who knows what?','How does the sender change its rate?'];
+const D={
+tcp:{s:'decides its window',w:'drops packets when the buffer is full',r:'ACKs what arrived',a:'ACKs: a gap or a timeout means a loss',col:'var(--mut)',m:'arM',n:10,
+ ans:['Keep the link full without losing packets. TCP gets there by filling the buffer, so the queue, and every packet\'s wait, stays long.',
+ 'Only the switch sees its queue, and it says nothing. The sender learns about congestion only when the buffer overflows and a packet is lost.',
+ 'Nobody sends a message: the loss is the message. The receiver\'s ACKs show a gap (duplicate ACKs), or the sender\'s timer expires.',
+ 'Switch: its own queue, not who caused it. Receiver: which packets arrived. Sender: its own window, but neither the queue nor the other flows.',
+ 'AIMD on a window: cwnd + 1 every RTT; on a loss, cwnd ÷ 2. The queue becomes a sawtooth between half full and full.']},
+dctcp:{s:'counts the marks, decides its window',w:'marks ECN when the queue passes K',r:'echoes each mark in its ACKs',a:'ACKs with ECN-Echo: which packets were marked',col:'var(--red)',m:'arR',n:5,
+ ans:['The same full link, with the queue held near a small threshold K: short waits, and room left for bursts.',
+ 'The switch. On every arriving packet it compares its instantaneous queue with K.',
+ 'Switch → receiver → sender. The switch sets the ECN bit (CE) in the packet; the receiver echoes every mark back in its ACKs (ECN-Echo).',
+ 'Switch: queue vs K, nothing per flow. Receiver: which packets were marked. Sender: α, the fraction of its own packets marked, but not the other flows.',
+ 'Once per window: α ← (1 − g)·α + g·F, then cwnd ← cwnd·(1 − α/2). Few marks, a small cut; every packet marked, halve like TCP.']},
+timely:{s:'NIC clock measures the RTT, decides the rate',w:'nothing changes in the switch',r:'NIC sends a hardware ACK',a:'ACK arrival − send time = RTT, to the microsecond',col:'var(--blue)',m:'arB',n:3,
+ ans:['Low tail latency first, then high throughput: TIMELY gives up a little bandwidth to keep the RTT low.',
+ 'The sender, by measurement. Queueing makes its RTT grow, and the NIC timestamps it to the microsecond. No one reports anything.',
+ 'No congestion message at all. The receiver\'s NIC sends a hardware ACK; the sender\'s NIC timestamps send and completion, and the difference is the RTT.',
+ 'Switch: unchanged, shares nothing. Sender: its RTT and its trend, which add up every queue on the path, NIC included, but not which switch is congested.',
+ 'A rate, not a window. RTT < T_low: + δ. RTT > T_high: cut. In between: gradient ≤ 0, + δ (5δ in HAI); gradient > 0, R·(1 − β·gradient).']}};
+const HL={tcp:[['gW','gO','gL'],['gW'],['gW','gR','gA'],['gS','gW','gR'],['gS']],dctcp:[['gW','gO','gL'],['gW'],['gW','gO','gR','gA'],['gS','gW','gR'],['gS']],timely:[['gW','gO','gL'],['gS'],['gR','gA','gS'],['gS','gW','gR'],['gS']]};
+let P='tcp',sel=-1;
+const draw=()=>{const d=D[P];$('capS').textContent=d.s;$('capW').textContent=d.w;$('capR').textContent=d.r;$('capA').textContent=d.a;
+ $('ack').setAttribute('style','stroke:'+d.col);$('ack').setAttribute('marker-end',`url(#${d.m})`);
+ const g=$('qpk');g.innerHTML='';const X=i=>402-12-i*13.4;
+ for(let i=0;i<d.n;i++){el('rect',{x:X(i).toFixed(1),y:86,width:11,height:16,rx:2,style:'fill:var(--tcp)'},g);if(P==='dctcp'&&i>=3)el('circle',{cx:(X(i)+5.5).toFixed(1),cy:94,r:3,style:'fill:var(--red)'},g)}
+ if(P==='tcp'){el('rect',{x:270,y:114,width:11,height:16,rx:2,style:'fill:var(--red)'},g);const t=tx(g,288,122,'dropped');t.style.fill='var(--red)'}
+ if(P==='dctcp'){const kx=402-3*13.4+.7;el('line',{x1:kx,x2:kx,y1:78,y2:110,'stroke-dasharray':'3 3','stroke-width':1.2,style:'stroke:var(--red)'},g);const t=tx(g,kx,70,'K','ts','middle');t.style.fill='var(--red)'}
+ const on=sel<0?null:HL[P][sel];['gS','gL','gW','gO','gR','gA'].forEach(id=>{$(id).style.opacity=!on||on.includes(id)?1:.16;$(id).style.transition='opacity .25s'});
+ $('h_qs').innerHTML=QT.map((q,i)=>`<div class="q${i===sel?' on':''}" role="button" tabindex="0" aria-pressed="${i===sel}" data-i="${i}"><span class="n">${i+1}</span><span class="t">${q}</span><span class="a">${d.ans[i]}</span></div>`).join('');
+ $('h_qs').querySelectorAll('.q').forEach(r=>{const f=()=>{const i=+r.dataset.i;sel=sel===i?-1:i;draw();$('h_qs').querySelector(`[data-i="${i}"]`).focus()};r.onclick=f;r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}})};
+$('h_pr').querySelectorAll('button').forEach(b=>b.onclick=()=>{P=b.dataset.p;$('h_pr').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
+draw();
+}
+
+/* ---------- Part 1: three problems at one switch port ---------- */
+const P1=(()=>{
+const scene=$('p_scene'),pk=$('p_pk'),fx=$('p_fx'),CT=$('p_ct'),RD=$('p_rd');
+const COL={A:'var(--ok)',X:'var(--red)'},PH=14,SVC=110,ACKD=150,SP=.45,MW=150;
+let P=[],QS=[],TM=[],FL=[],T=0,S={},M='qb',rng=Math.random;
+function mkQ(o){const q=Object.assign({items:[],acc:0},o);q.sw=(q.x1-q.x0)/q.cap;q.pw=Math.max(5,q.sw-2);el('rect',{x:q.x0-2,y:q.y-PH/2-3,width:q.x1-q.x0+4,height:PH+6,rx:3,fill:'none',style:'stroke:var(--mut)','stroke-width':.8},scene);QS.push(q);return q}
+function sw(x,y,w,h,lab){el('rect',{x,y,width:w,height:h,rx:8,fill:'none','stroke-dasharray':'4 4',style:'stroke:var(--mut)','stroke-width':.8},scene);tx(scene,x+12,y+16,lab)}
+function send(x,y,col,q,m){const r=el('rect',{x,y:y-PH/2,width:q.pw,height:PH,rx:2,style:'fill:'+col},pk);const p=Object.assign({r,x,y,q,st:'fly',tx:q.x0,ty:q.y,op:1,vy:0},m||{});if(p.dur)p.sp=Math.hypot(p.tx-x,p.ty-y)/p.dur;P.push(p);return p}
+const used=()=>QS.reduce((a,q)=>a+q.items.length,0);
+function arrive(p){const q=p.q;if(q.items.length<q.cap&&(!S.pool||used()<S.pool)){q.items.push(p);p.st='q';p.ahead=q.items.length-1;p.onEnq&&p.onEnq(p)}else{p.st='drop';p.vy=-.06;p.r.style.fill=COL.X;p.onDrop&&p.onDrop(p)}}
+function flash(s){if(S.noFlash)return;fx.innerHTML='';const e=tx(fx,340,S.fy||98,s,'ts','middle');e.style.fill='var(--red)';S.fl=T+1800}
+/* a long TCP flow: window W, packets in flight, ACK clock, rate meter */
+function mkFlow(o){const f=Object.assign({W:2,ss:true,infl:0,rec:0,last:-1e9,sends:[],on:true,delay:0},o);f.wait=T+f.delay;
+ f.box=bx(scene,20,f.y-15,MW,30,f.k,f.name);
+ el('rect',{x:20,y:f.y+20,width:MW,height:6,rx:3,style:'fill:var(--panel)'},scene);
+ f.bar=el('rect',{x:20,y:f.y+20,width:0,height:6,rx:3,style:'fill:'+f.col},scene);
+ f.lab=tx(scene,20,f.y+36,'','ts');FL.push(f);return f}
+function restart(f,on){f.on=on;f.W=2;f.ss=true;f.infl=0;f.rec=0;f.wait=T+f.delay;f.box.setAttribute('opacity',on?1:.35)}
+function ack(f,ok){TM.push({at:T+ACKD,f:()=>{f.infl=Math.max(0,f.infl-1);if(!f.on)return;
+ if(ok){f.W=Math.min(40,f.W+(f.ss?1:2/f.W))}
+ else if(T>=f.rec){f.W=Math.max(1,f.W/2);f.ss=false;f.rec=T+700+f.q.items.length*SVC;flash(`Drop: ${f.name.toLowerCase()} halves its window`)}}})}
+function flows(){for(const f of FL){
+ if(f.on&&T>=f.wait&&f.infl<Math.floor(f.W)&&T-f.last>=75){f.last=T;f.infl++;f.sends.push(T);send(172,f.y,f.col,f.q,{fl:f,onDone:()=>ack(f,true),onDrop:()=>ack(f,false)})}
+ while(f.sends.length&&f.sends[0]<T-2000)f.sends.shift();
+ const r=f.sends.length/2000*SVC;f.bar.setAttribute('width',(Math.min(1,r)*MW).toFixed(1));
+ f.lab.textContent=f.on?`${r.toFixed(2)} Gb/s · cwnd ${Math.floor(f.W)}`:'not sending'}}
+function step(dt){T+=dt;
+ for(const t of TM.slice())if(T>=t.at){TM.splice(TM.indexOf(t),1);t.f()}
+ for(const q of QS){if(!q.items.length){q.acc=0;continue}q.acc+=dt;while(q.acc>=q.svc&&q.items.length){q.acc-=q.svc;const p=q.items.shift();p.st='out';p.sp=0;p.tx=q.dx;p.ty=q.dy;p.onServe&&p.onServe(p)}}
+ for(const p of P){
+  if(p.st==='fly'||p.st==='out'){const dx=p.tx-p.x,dy=p.ty-p.y,d=Math.hypot(dx,dy),s=(p.sp||SP)*dt;if(d<=s){p.x=p.tx;p.y=p.ty;if(p.st==='fly')arrive(p);else{p.st='gone';p.onDone&&p.onDone(p)}}else{p.x+=dx/d*s;p.y+=dy/d*s}}
+  else if(p.st==='q'){const i=p.q.items.indexOf(p),t=p.q.x1-p.q.pw-i*p.q.sw,d=t-p.x,s=.3*dt;p.x=Math.abs(d)<=s?t:p.x+Math.sign(d)*s;p.y=p.q.y}
+  else if(p.st==='drop'){p.vy+=.0008*dt;p.y+=p.vy*dt;p.op-=dt/900;if(p.op<=0)p.st='gone'}
+  p.r.setAttribute('x',p.x.toFixed(1));p.r.setAttribute('y',(p.y-PH/2).toFixed(1));p.r.setAttribute('opacity',Math.max(0,p.op).toFixed(2))}
+ P=P.filter(p=>p.st==='gone'?(p.r.remove(),false):true);
+ if(S.fl&&T>S.fl){fx.innerHTML='';S.fl=0}}
+function reset(){P.forEach(p=>p.r.remove());P=[];QS=[];TM=[];FL=[];scene.innerHTML='';fx.innerHTML='';S={};CT.innerHTML=''}
+const tick={},setup={};
+setup.qb=()=>{
+ sw(210,24,260,224,'Switch port, 1 Gb/s');
+ S.q=mkQ({x0:230,x1:450,y:132,cap:20,svc:SVC,dx:532,dy:132});
+ mkFlow({name:'Long flow 1',k:'f1',col:'var(--f1)',y:46,q:S.q});mkFlow({name:'Long flow 2',k:'f2',col:'var(--f2)',y:116,q:S.q,delay:1500});
+ bx(scene,20,190,MW,32,'ans','Short query');bx(scene,530,112,130,40,'gray','Receiver');
+ ar(scene,172,50,222,124);ar(scene,172,118,222,130);ar(scene,172,204,222,140);ar(scene,458,132,526,132);
+ S.ql=tx(scene,340,166,'','ts','middle');tx(scene,340,206,'one packet takes about 12 µs to send','ts','middle');
+ CT.innerHTML='<button id="p_bS">Send a short packet</button><label><input type="checkbox" id="p_cL" checked> Long flows running</label>';
+ $('p_bS').onclick=()=>send(172,206,COL.A,S.q,{onServe:p=>{const us=p.ahead*12;RD.textContent=p.ahead===0?'The queue was empty: the short packet went straight through.':`The short packet waited behind ${p.ahead} packets of the long flows: ${us} µs of queueing, ${us>100?'more than':'on top of'} the ~100 µs round trip inside a rack. Nothing was lost, so a shorter timeout cannot help: only a shorter queue can.`},onDrop:()=>{RD.textContent='The buffer was full: the short packet was dropped and now waits for a TCP timeout (300 ms in the paper\'s production stack).'}});
+ $('p_cL').onchange=e=>FL.forEach(f=>restart(f,e.target.checked));
+ RD.textContent='Two long TCP flows share the port. Each grows its window until the buffer drops one of its packets, then halves and grows again: together they keep the link full and the queue long. Send a short packet and watch how long it waits.'};
+tick.qb=()=>{S.ql.textContent=`queue: ${S.q.items.length} / 20 packets`};
+setup.inc=()=>{
+ tx(scene,20,30,'Workers answering one query');
+ S.wr=[];for(let i=0;i<24;i++){const x=20+(i%6)*26,y=40+(i/6|0)*18;S.wr.push(el('rect',{x,y,width:22,height:13,rx:3,class:'box'},scene))}
+ sw(210,24,260,224,'Switch port to the aggregator');
+ S.q=mkQ({x0:230,x1:450,y:132,cap:16,svc:SVC,dx:532,dy:132});
+ mkFlow({name:'Long flow 1',k:'f1',col:'var(--f1)',y:138,q:S.q});mkFlow({name:'Long flow 2',k:'f2',col:'var(--f2)',y:198,q:S.q,delay:1500});
+ S.ag=bx(scene,530,104,130,56,'gray','Aggregator','answers 0 / 4');
+ ar(scene,176,76,222,124);ar(scene,172,138,222,132);ar(scene,172,198,222,140);ar(scene,458,132,526,132);
+ S.ql=tx(scene,340,166,'','ts','middle');tx(scene,340,206,'buffer for this port: 16 packets','ts','middle');
+ S.N=4;S.busy=false;S.bg=true;
+ CT.innerHTML='<label for="p_sN">Workers <input type="range" id="p_sN" min="2" max="24" step="1" value="4" style="width:130px"><span class="o" id="p_oN">4</span></label><label><input type="checkbox" id="p_cB" checked> Long flows in the background</label><button id="p_bQ">Send query</button>';
+ const mk=(w,ok)=>S.wr[w].setAttribute('style',ok?'fill:var(--okbg);stroke:var(--ok)':'fill:var(--redsoft);stroke:var(--red)');
+ const show=()=>{S.wr.forEach((r,i)=>{r.setAttribute('opacity',i<S.N?1:.25);r.setAttribute('style','')});S.ag.sub.textContent=`answers 0 / ${S.N}`};show();
+ const fin=()=>{if(++S.res<2*S.N)return;S.busy=false;const lost=S.ws.filter(v=>v.lost).length;
+  RD.textContent=lost?`${S.drops} answer packets were dropped. ${lost} of ${S.N} workers lost a packet, so their answer waits for a TCP timeout (300 ms) and misses the deadline: the aggregator answers without them.${S.bg?' The two long flows had already filled much of the buffer.':''}`:`All ${S.N} answers arrived: ${2*S.N} packets fit in the buffer. Try more workers${S.bg?'':', or turn the long flows back on'}.`};
+ $('p_sN').oninput=e=>{if(S.busy){e.target.value=S.N;return}S.N=+e.target.value;$('p_oN').textContent=S.N;show()};
+ $('p_cB').onchange=e=>{S.bg=e.target.checked;FL.forEach(f=>restart(f,S.bg))};
+ $('p_bQ').onclick=()=>{if(S.busy)return;show();S.busy=true;rng=mkRng(7);S.res=0;S.drops=0;S.ws=[];
+  for(let w=0;w<S.N;w++){S.ws.push({d:0,lost:false});const x=20+(w%6)*26+6,y=40+(w/6|0)*18+6;
+   for(let k=0;k<2;k++)TM.push({at:T+rng()*80+k*40,f:()=>send(x,y,COL.A,S.q,{dur:400,onDrop:()=>{S.ws[w].lost=true;S.drops++;mk(w,false);fin()},onDone:()=>{S.ws[w].d++;if(S.ws[w].d===2&&!S.ws[w].lost)mk(w,true);S.ag.sub.textContent=`answers ${S.ws.filter(v=>v.d===2&&!v.lost).length} / ${S.N}`;fin()}})})}
+  RD.textContent='All the workers answer at the same moment…'};
+ RD.textContent='Each worker sends a 2 KB answer (2 packets). They all leave at once and converge on the one port that leads to the aggregator, where two long flows are already sending. Press Send query.'};
+tick.inc=()=>{S.ql.textContent=`queue: ${S.q.items.length} / 16 packets`};
+setup.bp=()=>{
+ S.noFlash=true;
+ sw(210,24,260,224,'Switch: shared buffer memory');
+ el('rect',{x:262,y:50,width:190,height:12,rx:2,fill:'none',style:'stroke:var(--mut)','stroke-width':.8},scene);
+ S.pg=el('g',{},scene);S.pt=tx(scene,357,74,'','ts','middle');
+ S.ys=[98,156,218];S.qs=S.ys.map((y,i)=>{tx(scene,236,y,'P'+(i+1),'ts','middle');return mkQ({x0:262,x1:452,y,cap:16,svc:SVC,dx:532,dy:y})});
+ mkFlow({name:'Long flow → P1',k:'f1',col:'var(--f1)',y:98,q:S.qs[0]});mkFlow({name:'Long flow → P2',k:'f2',col:'var(--f2)',y:156,q:S.qs[1],delay:1500});
+ bx(scene,20,203,MW,30,'ans','Burst → P3');
+ S.ys.forEach(y=>{ar(scene,172,y,254,y);ar(scene,458,y,526,y)});
+ bx(scene,530,80,130,160,'gray','Receivers');
+ S.pool=24;S.B=2;S.busy=false;
+ CT.innerHTML='<label for="p_sB">Ports with a long flow <input type="range" id="p_sB" min="0" max="2" step="1" value="2" style="width:90px"><span class="o" id="p_oB">2</span></label><button id="p_bF">Fire a burst on P3</button>';
+ const fb=()=>{if(++S.n<12)return;S.busy=false;RD.textContent=S.dr?`Burst on P3: ${S.ok} of 12 packets admitted, ${S.dr} dropped. P3's own queue had room, but the long flows on ${S.B===1?'P1':'P1 and P2'} had used up the shared memory. It looks like incast, yet nothing was synchronized.`:`The whole burst fit: ${S.B?'there was still free memory in the pool.':'with no long flows on the other ports, the pool is free.'} Add long flows on other ports and fire again.`};
+ $('p_sB').oninput=e=>{S.B=+e.target.value;$('p_oB').textContent=S.B;FL.forEach((f,i)=>{const on=i<S.B;if(on!==f.on)restart(f,on)})};
+ $('p_bF').onclick=()=>{if(S.busy)return;S.busy=true;S.ok=0;S.dr=0;S.n=0;const q=S.qs[2];
+  for(let k=0;k<12;k++)TM.push({at:T+k*12,f:()=>send(172,218,COL.A,q,{dur:300,onEnq:()=>{S.ok++;fb()},onDrop:()=>{S.dr++;fb()}})})};
+ RD.textContent='Long TCP flows on P1 and P2 each grab as much of the shared memory as they can, until the pool overflows and they halve. Then a short burst arrives for P3, whose own queue is empty.'};
+tick.bp=()=>{S.pg.innerHTML='';const u=190/24;let x=262;S.qs.forEach((q,i)=>{const w=q.items.length*u;if(w>0)el('rect',{x:x.toFixed(1),y:50,width:w.toFixed(1),height:12,style:'fill:'+(i===2?COL.A:i?'var(--f2)':'var(--f1)')},S.pg);x+=w});S.pt.textContent=`memory in use: ${used()} / 24 packets`};
+function go(m){M=m;reset();$('p_md').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));setup[m]()}
+$('p_md').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.m));
+const vis=watch($('p_svg'));let last=performance.now();
+function loop(n){const dt=Math.min(50,Math.max(0,n-last));last=n;if(vis.on){flows();tick[M]&&tick[M](dt);step(dt)}requestAnimationFrame(loop)}
+go('qb');requestAnimationFrame(loop);
+return{go};
+})();
+document.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{P1.go(b.dataset.jump);$('p_box').scrollIntoView({behavior:RM?'auto':'smooth',block:'start'})});
+
+/* ---------- note: TCP sawtooth with two flows (DCTCP Figure 1) ---------- */
+{
+const BDP=10,K=5,G=1/16,N=120,F1='var(--f1)',F2='var(--f2)',RED='var(--red)';
+let B=40,R,timer=null,showD=false,rng;
+const mkF=()=>({w:[2,0],ss:[true,true],a:[0,0]});
+function adv(s,dc){const on=[true,R.r>=6];if(on[1]&&s.w[1]===0)s.w[1]=2;const w=s.w.slice(),ssb=s.ss.map((v,i)=>v&&on[i]),W=w[0]+w[1];let q=Math.max(0,W-BDP);const lost=[false,false];
+ if(q>B){const over=Math.ceil(q-B);for(let k=0;k<over;k++)lost[rng()<w[0]/W?0:1]=true;q=B}
+ const mark=dc&&q>K;
+ for(let i=0;i<2;i++){if(!on[i])continue;if(dc)s.a[i]=(1-G)*s.a[i]+G*(mark?1:0);
+  if(lost[i]){s.w[i]=Math.max(1,s.w[i]/2);s.ss[i]=false}
+  else if(mark){s.w[i]=Math.max(1,s.w[i]*(1-s.a[i]/2));s.ss[i]=false}
+  else if(s.ss[i]&&s.w[i]<16)s.w[i]*=2;else{s.ss[i]=false;s.w[i]+=1}}
+ return{w,q,lost,u:Math.min(1,W/BDP),ss:ssb}}
+const stepR=()=>{if(R.r>=N)return false;const t=adv(R.t,false),d=adv(R.d,true);R.h.push({r:R.r,t,d});R.r++;return true};
+function frame(ymax,ticks,ylab){const l=44,r=16,t=24,b=24,W=680,H=170;const X=i=>l+(W-l-r)*i/N,Y=v=>t+(H-t-b)*(1-Math.min(Math.max(v,0),ymax)/ymax);
+ let s=`<text class="ts" x="${l}" y="10" dominant-baseline="central">${ylab}</text>`;
+ for(const v of ticks)s+=`<line x1="${l}" x2="${W-r}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:var(--line)" stroke-width="1"/><text class="ts" x="${l-6}" y="${Y(v).toFixed(1)}" text-anchor="end" dominant-baseline="central">${v}</text>`;
+ for(const v of [0,20,40,60,80,100,120])s+=`<text class="ts" x="${X(v).toFixed(1)}" y="${H-8}" text-anchor="${v===120?'end':'middle'}" dominant-baseline="central">${v===120?'120 RTTs':v}</text>`;
+ return{s,X,Y}}
+const line=(pts,col,dash,w)=>pts.length?`<polyline fill="none" style="stroke:${col}" stroke-width="${w||2.2}" ${dash?`stroke-dasharray="${dash}"`:''} stroke-linejoin="round" points="${pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}"/>`:'';
+function draw(){const h=R.h;
+ const ym=Math.max(20,Math.ceil((B+BDP)/10)*10),c=frame(ym,[0,ym/2,ym],'window (packets)');
+ $('s_cw').innerHTML=c.s+line(h.map(e=>[c.X(e.r),c.Y(e.t.w[0])]),F1)+line(h.filter(e=>e.r>=6).map(e=>[c.X(e.r),c.Y(e.t.w[1])]),F2)+(showD?line(h.map(e=>[c.X(e.r),c.Y(e.d.w[0])]),RED,'6 3',2)+line(h.filter(e=>e.r>=6).map(e=>[c.X(e.r),c.Y(e.d.w[1])]),RED,'2 3',2):'');
+ const qm=B+Math.max(5,Math.round(B*.25)),q=frame(qm,[0,B],'queue at the port (packets)');
+ let g=q.s+`<line x1="44" x2="664" y1="${q.Y(B).toFixed(1)}" y2="${q.Y(B).toFixed(1)}" style="stroke:${RED}" stroke-dasharray="5 4" stroke-width="1"/><text class="ts" x="660" y="${(q.Y(B)-9).toFixed(1)}" text-anchor="end" dominant-baseline="central" style="fill:${RED}">buffer full: drop</text>`;
+ if(showD)g+=`<line x1="44" x2="664" y1="${q.Y(K).toFixed(1)}" y2="${q.Y(K).toFixed(1)}" style="stroke:${RED}" stroke-dasharray="2 4" stroke-width="1" opacity=".6"/>`+line(h.map(e=>[q.X(e.r),q.Y(e.d.q)]),RED,'5 3');
+ g+=line(h.map(e=>[q.X(e.r),q.Y(e.t.q)]),'var(--ink)');
+ for(const e of h)e.t.lost.forEach((L,i)=>{if(!L)return;const x=q.X(e.r),y=q.Y(B)-4-i*7;g+=`<path d="M${(x-4).toFixed(1)} ${(y-6).toFixed(1)} L${(x+4).toFixed(1)} ${(y-6).toFixed(1)} L${x.toFixed(1)} ${y.toFixed(1)} Z" style="fill:${i?F2:F1}"/>`});
+ $('s_qv').innerHTML=g;
+ const n=Math.max(1,h.length),avg=f=>h.reduce((a,e)=>a+f(e),0)/n,halv=k=>h.reduce((a,e)=>a+e[k].lost.filter(Boolean).length,0);
+ const cards=[['RTT round',`${R.r} / ${N}`,''],['Mean queue',h.length?avg(e=>e.t.q).toFixed(1):'–','DCTCP '+avg(e=>e.d.q).toFixed(1)],['Link busy',h.length?Math.round(avg(e=>e.t.u)*100)+'%':'–','DCTCP '+Math.round(avg(e=>e.d.u)*100)+'%'],['Halvings',String(halv('t')),'DCTCP '+halv('d')]];
+ $('s_mg').innerHTML=cards.map(c=>`<div class="mc"><small>${c[0]}</small><b>${c[1]}</b>${showD&&c[2]&&h.length?`<span>${c[2]}</span>`:''}</div>`).join('');
+ const L=h[h.length-1];let t;
+ if(!L)t='Press Play. Flow 1 starts first and flow 2 joins after 6 round trips. Each round trip the link carries 10 packets; whatever the two flows send beyond that waits in the queue.';
+ else if(L.t.lost[0]||L.t.lost[1]){const both=L.t.lost[0]&&L.t.lost[1];t=`RTT ${L.r}: the buffer overflowed. ${both?'Both flows':L.t.lost[0]?'Flow 1':'Flow 2'} lost a packet and halved ${both?'their windows':'its window'}, so the queue falls sharply: one tooth of the sawtooth.`}
+ else if(L.t.ss.some(Boolean))t=`RTT ${L.r}: slow start. The window doubles every round trip until it reaches 16 packets.`;
+ else if(L.t.q===0&&L.t.u<1)t=`RTT ${L.r}: the queue is empty and the flows send less than the link carries (${Math.round(L.t.u*100)}% busy). With a buffer this small, halving costs throughput.`;
+ else t=`RTT ${L.r}: additive increase. Each flow adds one packet per round trip, so the queue grows by two packets per RTT until the buffer is full.`;
+ if(showD&&L)t+=' Dashed red: DCTCP on the same link. Its packets are marked above K, so each flow trims its window a little instead of halving: the windows (its rate) stay almost flat and share the link, and the queue stays near K.';
+ $('s_cap').textContent=t}
+const reset=()=>{rng=mkRng(11);R={r:0,t:mkF(),d:mkF(),h:[]};draw()};
+const stop=()=>{clearInterval(timer);timer=null;$('s_bP').textContent='Play'};
+const play=()=>{if(timer){stop();return}if(R.r>=N)reset();$('s_bP').textContent='Pause';timer=setInterval(()=>{if(!stepR())stop();draw()},150)};
+$('s_bP').onclick=play;
+$('s_bS').onclick=()=>{stop();stepR();draw()};
+$('s_bR').onclick=()=>{stop();reset()};
+$('s_sB').oninput=e=>{B=+e.target.value;$('s_oB').textContent=B+' packets';const was=!!timer;stop();reset();if(was)play()};
+$('s_cD').onchange=e=>{showD=e.target.checked;$('s_lgD').style.opacity=showD?1:.35;$('s_lgW').style.opacity=showD?1:.35;draw()};
+reset();
+}
+
+/* ---------- note: partition/aggregate with incast ---------- */
+{
+const scene=$('a_scene'),pk=$('a_pk'),RD=$('a_rd');
+const COL={L:'var(--tcp)',A:'var(--ok)',X:'var(--red)',D:'var(--blue)'},PH=12;
+let P=[],TM=[],T=0,rng,N=8,bg=true,busy=false,st={em:0},W=[];
+const tla=bx(scene,240,16,200,48,'gray','Top-level aggregator','deadline 250 ms');
+ar(scene,300,66,140,102);ar(scene,340,66,340,102);ar(scene,380,66,540,102);
+bx(scene,40,104,160,48,'gray','Aggregator','deadline 50 ms').setAttribute('opacity',.4);
+const mla=bx(scene,260,104,160,48,'hot','Aggregator','deadline 50 ms');
+bx(scene,480,104,160,48,'gray','Aggregator','deadline 50 ms').setAttribute('opacity',.4);
+const Q={x0:250,x1:430,y:196,cap:20,svc:110,items:[],acc:0};Q.sw=(Q.x1-Q.x0)/Q.cap;Q.pw=Q.sw-2;
+el('rect',{x:248,y:187,width:184,height:18,rx:3,fill:'none',style:'stroke:var(--mut)','stroke-width':.8},scene);
+const ql=tx(scene,340,222,'','ts','middle');
+ar(scene,436,186,412,158);
+const lf=bx(scene,40,180,160,32,'gray','Long flow (TCP)');
+ar(scene,202,196,244,196);
+const wg=el('g',{},scene);tx(scene,340,302,'workers, deadline 10 ms each','ts','middle');
+function layout(){wg.innerHTML='';W=[];const g=8,w=Math.min(36,560/N-g),tot=N*w+(N-1)*g,x0=340-tot/2;for(let i=0;i<N;i++){const x=x0+i*(w+g);W.push({x,w,r:el('rect',{x:x.toFixed(1),y:262,width:w.toFixed(1),height:20,rx:3,class:'box'},wg)})}}
+function mv(o){o.e=o.kind==='dot'?el('circle',{r:3.5,style:'fill:'+COL.D,cx:o.x,cy:o.y},pk):el('rect',{width:Q.pw,height:PH,rx:2,style:'fill:'+o.col},pk);o.st=o.kind==='dot'?'dot':'fly';o.op=1;o.vy=0;if(o.dur)o.sp=Math.hypot(o.tx-o.x,o.ty-o.y)/o.dur;P.push(o);return o}
+function arrive(p){if(Q.items.length<Q.cap){Q.items.push(p);p.st='q';p.ahead=Q.items.length-1}else{p.st='drop';p.vy=-.06;p.e.style.fill=COL.X;p.onDrop&&p.onDrop(p)}}
+function step(dt){T+=dt;
+ for(const t of TM.slice())if(T>=t.at){TM.splice(TM.indexOf(t),1);t.f()}
+ if(!Q.items.length)Q.acc=0;else{Q.acc+=dt;while(Q.acc>=Q.svc&&Q.items.length){Q.acc-=Q.svc;const p=Q.items.shift();p.st='out';p.sp=.3;p.tx=392;p.ty=150}}
+ for(const p of P){
+  if(p.st==='fly'||p.st==='out'||p.st==='dot'){const dx=p.tx-p.x,dy=p.ty-p.y,d=Math.hypot(dx,dy),s=(p.sp||.3)*dt;if(d<=s){p.x=p.tx;p.y=p.ty;if(p.st==='fly')arrive(p);else{p.st='gone';p.onDone&&p.onDone(p)}}else{p.x+=dx/d*s;p.y+=dy/d*s}}
+  else if(p.st==='q'){const i=Q.items.indexOf(p),t=Q.x1-Q.pw-i*Q.sw,d=t-p.x,s=.3*dt;p.x=Math.abs(d)<=s?t:p.x+Math.sign(d)*s;p.y=Q.y}
+  else if(p.st==='drop'){p.vy+=.0008*dt;p.y+=p.vy*dt;p.op-=dt/900;if(p.op<=0)p.st='gone'}
+  if(p.kind==='dot'){p.e.setAttribute('cx',p.x.toFixed(1));p.e.setAttribute('cy',p.y.toFixed(1))}else{p.e.setAttribute('x',p.x.toFixed(1));p.e.setAttribute('y',(p.y-PH/2).toFixed(1));p.e.setAttribute('opacity',Math.max(0,p.op).toFixed(2))}}
+ P=P.filter(p=>p.st==='gone'?(p.e.remove(),false):true)}
+function tick(dt){ql.textContent=`switch port to the aggregator: ${Q.items.length} / 20 packets queued`;if(!bg)return;st.em+=dt;const fly=P.filter(p=>p.kind==='L'&&p.st==='fly').length;if(st.em>=50&&Q.items.length+fly<11){st.em=0;mv({kind:'L',col:COL.L,x:204,y:196,tx:Q.x0,ty:Q.y})}}
+const ok=()=>st.ws.filter(v=>v.d===2&&!v.lost).length;
+const paint=(i,good)=>W[i].r.setAttribute('style',good?'fill:var(--okbg);stroke:var(--ok)':'fill:var(--redsoft);stroke:var(--red)');
+function fin(){if(++st.res<2*N)return;TM.push({at:T+600,f:()=>{const k=ok(),miss=N-k;mla.sub.textContent=`${k} of ${N} by the deadline`;
+ mv({kind:'dot',x:340,y:104,tx:340,ty:66,dur:400,onDone:()=>{tla.sub.textContent=miss?`result without ${miss} answer${miss>1?'s':''}`:'complete result';busy=false;
+  RD.textContent=miss?`${st.drops} packets were dropped at the switch port in front of the aggregator${bg?', which the long flow had already half filled':''}. ${miss} of ${N} workers lost a packet: TCP resends it only after a timeout (RTOmin = 300 ms), far past the 10 ms deadline, so the aggregator answered without them. The result is worse and no error is reported. The answers that did arrive waited up to ${st.maxA*12} µs in the queue.`:`All ${N} answers arrived in time${st.maxA?`, after waiting up to ${st.maxA*12} µs in the queue`:''}. ${bg?'Add workers to overflow the buffer.':'Turn the long flow back on, or add workers.'}`}})}})}
+function answer(i){const w=W[i];w.r.setAttribute('style','fill:var(--bluesoft);stroke:var(--blue)');
+ for(let k=0;k<2;k++)TM.push({at:T+rng()*60+k*35,f:()=>mv({kind:'A',col:COL.A,x:w.x+w.w/2-Q.pw/2,y:262,tx:Q.x0,ty:Q.y,dur:380,
+  onDrop:()=>{st.ws[i].lost=true;st.drops++;paint(i,false);fin()},
+  onDone:p=>{st.ws[i].d++;st.maxA=Math.max(st.maxA,p.ahead||0);if(st.ws[i].d===2&&!st.ws[i].lost)paint(i,true);mla.sub.textContent=`answers ${ok()} / ${N}`;fin()}})})}
+const fan=()=>W.forEach((w,i)=>mv({kind:'dot',x:340,y:152,tx:w.x+w.w/2,ty:262,dur:500,onDone:()=>answer(i)}));
+function query(){if(busy)return;busy=true;rng=mkRng(9);layout();mla.sub.textContent='deadline 50 ms';tla.sub.textContent='deadline 250 ms';
+ st={res:0,drops:0,maxA:0,em:st.em,ws:W.map(()=>({d:0,lost:false}))};
+ RD.textContent='The request fans out: top-level aggregator, then aggregators, then workers. All the workers answer at the same moment.';
+ [[140,104],[340,104],[540,104]].forEach(([x,y],j)=>mv({kind:'dot',x:340,y:64,tx:x,ty:y,dur:450,onDone:j===1?fan:null}))}
+$('a_bQ').onclick=query;
+$('a_sN').oninput=e=>{if(busy){e.target.value=N;return}N=+e.target.value;$('a_oN').textContent=N;layout()};
+$('a_cB').onchange=e=>{bg=e.target.checked;lf.setAttribute('opacity',bg?1:.35)};
+layout();
+const vis=watch($('a_svg'));let last=performance.now();
+function loop(n){const dt=Math.min(50,Math.max(0,n-last));last=n;if(vis.on){tick(dt);step(dt)}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+}
+
+/* ---------- Part 2: the common schema ---------- */
+{
+const TR={
+ problem:{title:'The problem at one switch port',steps:[
+  ['inc','Incast: many workers answer the same query at the same moment, so their packets converge on one switch port.'],
+  ['qb','Queue buildup: a long update flow running TCP keeps that port\'s queue nearly full, so short answers wait behind it.'],
+  ['bp','Buffer pressure: the switch\'s memory is shared by all ports; long flows elsewhere shrink the room left for this burst.'],
+  ['tail','Tail latency: the aggregator needs every answer. One dropped packet (a 300 ms timeout) or one long wait makes the whole query late.']]},
+ dctcp:{title:'Solution 1 · DCTCP: the network makes the signal',steps:[
+  ['k','The switch marks a packet (ECN) when its queue is above a threshold K. Nothing else changes in the switch.'],
+  ['echo','The receiver copies every mark back to the sender inside its ACKs (ECN-Echo).'],
+  ['alpha','The sender counts the fraction of its packets that came back marked: α, smoothed over windows.'],
+  ['cut','The sender cuts its window in proportion: cwnd × (1 − α/2). Few marks, small cut; all marked, halve. The queue stays near K and the burst fits.']]},
+ timely:{title:'Solution 2 · TIMELY: the edge makes the signal',steps:[
+  ['tsend','The sender\'s NIC timestamps each 64 KB segment when it leaves, in hardware, to the microsecond.'],
+  ['hwack','The receiver\'s NIC acknowledges in hardware, so no software delay is added on the way back.'],
+  ['rtt','The sender computes RTT = completion − send − serialization. Only propagation and queueing are left. The switches are not touched.'],
+  ['slope','It reacts to the slope of the RTT: rising means sending too much, so slow down; falling means room, so speed up.']]},
+ both:{title:'Together: same problem, same sender, two signals',steps:[
+  ['k','DCTCP asks the switches: one bit per packet when the queue passes K. Needs ECN configured everywhere, no special clock.'],
+  ['tsend','TIMELY asks the clock: microsecond NIC timestamps. Needs precise NICs and control of the hosts, no switch change.'],
+  ['cut','In both cases the sender decides and slows down. Today\'s Ultra Ethernet transport (NSCC) uses both signals at once.']]}};
+function trunk(p,start){
+const sv=$(p+'_svg'),R='var(--red)',B='var(--blue)';let L=start,step=-1;
+const T=(x,y,s,o={})=>{const e=tx(sv,x,y,s,o.c||'ts',o.a);if(o.fill)e.style.fill=o.fill;if(o.w)e.style.fontWeight=o.w;if(o.op!==undefined)e.setAttribute('opacity',o.op);return e};
+function draw(){const S=TR[L].steps,op=id=>step<0||S[step][0]===id?1:.15,showD=L==='dctcp'||L==='both',showT=L==='timely'||L==='both';
+ sv.innerHTML='';
+ T(20,16,TR[L].title,{c:'th'});
+ for(let i=0;i<4;i++){const y=40+i*34;el('rect',{x:20,y,width:104,height:26,rx:6,class:'box'},sv);T(72,y+13,'worker '+(i+1),{a:'middle'})}
+ const lfb=el('g',{class:'k-gray'},sv);el('rect',{x:20,y:180,width:104,height:30,rx:6},lfb);tx(lfb,72,195,'long flow','th','middle');
+ el('rect',{x:236,y:36,width:170,height:190,rx:8,class:'box'},sv);T(321,50,'ToR switch, one port',{c:'th',a:'middle'});
+ const qx=300,qy=66,qh=140;el('rect',{x:qx,y:qy,width:44,height:qh,rx:4,style:'fill:var(--panel);stroke:var(--ink)'},sv);
+ const fill=showD||showT?6:11;
+ for(let k=0;k<fill;k++){const y=qy+qh-12-k*12,ans=(!(showD||showT)&&k>=8)||((showD||showT)&&k>=3);el('rect',{x:qx+4,y,width:36,height:9,rx:2,style:'fill:'+(ans?'var(--ok)':'var(--tcp)')},sv);if(showD&&k>=3&&k<5)el('circle',{cx:qx+40,cy:y+4.5,r:4,style:'fill:'+R},sv)}
+ el('rect',{x:490,y:80,width:136,height:70,rx:8,class:'box'},sv);T(558,104,'Aggregator',{c:'th',a:'middle'});T(558,124,'needs every answer',{a:'middle'});
+ for(let i=0;i<4;i++)el('line',{x1:126,y1:53+i*34,x2:296,y2:112+i*6,'stroke-width':1.6,opacity:L==='problem'?op('inc'):.6,style:'stroke:var(--ok)'},sv);
+ el('line',{x1:126,y1:195,x2:296,y2:184,'stroke-width':3,opacity:L==='problem'?op('qb'):.7,style:'stroke:var(--tcp)'},sv);
+ ar(sv,348,126,484,116);
+ el('rect',{x:14,y:236,width:L==='problem'?230:300,height:62,rx:8,style:'fill:var(--card);stroke:'+(L==='dctcp'?R:L==='timely'?B:'var(--ink)'),'stroke-width':1.6},sv);
+ const ac=L==='dctcp'?R:L==='timely'?B:'var(--mut)',am=L==='dctcp'?'arR':L==='timely'?'arB':'arM';
+ el('path',{d:'M604 152 V310 H120 V302',fill:'none','stroke-width':2,'stroke-dasharray':'6 4','marker-end':`url(#${am})`,opacity:L==='dctcp'?op('echo'):L==='timely'?op('hwack'):.8,style:'stroke:'+ac},sv);
+ if(L==='problem'){
+  T(qx-6,qy+8,'dropped ✕',{a:'end',fill:R,w:600,op:op('inc')});
+  T(24,250,'Sender: plain TCP',{c:'th'});T(24,268,'grows until a drop, then halves');T(24,285,'ACKs carry no congestion info');
+  T(248,24,'① incast: answers converge',{fill:R,w:600,op:op('inc')});
+  T(24,223,'② queue buildup',{fill:R,w:600,op:op('qb')});
+  T(256,242,'③ shared buffer: other ports eat it',{fill:R,w:600,op:op('bp')});
+  T(556,166,'④ waits for the slowest',{a:'middle',fill:R,w:600,op:op('tail')});
+  T(455,300,'ACK',{a:'middle'})}
+ if(showD){const ky=qy+qh-12-2*12-2,g=el('g',{opacity:op('k')},sv);el('line',{x1:qx-10,x2:qx+54,y1:ky,y2:ky,'stroke-width':2,'stroke-dasharray':'4 3',style:'stroke:'+R},g);const k=tx(g,qx-14,ky,'K','th','end');k.style.fill=R;
+  const m=tx(g,321,214,L==='dctcp'?'① mark ECN if queue > K':'mark ECN if queue > K','ts','middle');m.style.fill=R;m.style.fontWeight=600}
+ if(L==='dctcp'){
+  T(455,300,'② receiver echoes the marks (ECN-Echo)',{a:'middle',fill:R,w:600,op:op('echo')});
+  T(24,250,'Sender decides',{c:'th'});
+  T(24,268,'③ α = share of marked packets',{fill:R,w:600,op:op('alpha')});
+  T(24,285,'④ cwnd × (1 − α/2)',{fill:R,w:600,op:op('cut')})}
+ if(L==='timely'){
+  T(321,214,'switch: nothing to change',{a:'middle',fill:B,w:600,op:op('rtt')});
+  T(556,166,'② hardware ACK',{a:'middle',fill:B,w:600,op:op('hwack')});
+  T(455,300,'completion time comes back',{a:'middle',fill:B,w:600,op:op('hwack')});
+  T(24,250,'① NIC timestamps each segment',{fill:B,w:600,op:op('tsend')});
+  T(24,268,'③ RTT = completion − send − size/rate',{fill:B,w:600,op:op('rtt')});
+  T(24,285,'④ RTT slope → new rate',{fill:B,w:600,op:op('slope')})}
+ if(L==='both'){
+  T(556,166,'hardware ACK',{a:'middle',fill:B,w:600,op:op('tsend')});
+  T(24,250,'DCTCP: α from marks → cwnd × (1 − α/2)',{fill:R,w:600,op:op('k')});
+  T(24,268,'TIMELY: NIC clock → RTT slope → rate',{fill:B,w:600,op:op('tsend')});
+  T(24,285,'the sender decides in both',{c:'th',op:op('cut')});
+  T(455,300,'ACK: marks (DCTCP) · timing (TIMELY)',{a:'middle'})}
+ $(p+'_steps').innerHTML=S.map((x,i)=>`<li class="${step===i?'on':''}">${x[1]}</li>`).join('')}
+$(p+'_L').querySelectorAll('button').forEach(b=>b.onclick=()=>{L=b.dataset.l;step=-1;$(p+'_L').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
+$(p+'_next').onclick=()=>{step=(step+1)%TR[L].steps.length;draw()};
+$(p+'_prev').onclick=()=>{const n=TR[L].steps.length;step=step<=0?n-1:step-1;draw()};
+$(p+'_all').onclick=()=>{step=-1;draw()};
+draw();
+}
+trunk('t4','both');
+}
+
+}
+</script>
+<script>
+/* ---------- added from the first version: TIMELY figures, lab, questions ---------- */
+(()=>{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('cl_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('cl_'+k,JSON.stringify(v))}catch(e){}}};
+function markDone2(){const c=store.get('cases',{}),q=store.get('quiz',{});const a=document.querySelector('nav.steps a[data-s="lab"]'),b=document.querySelector('nav.steps a[data-s="quiz"]');if(a)a.classList.toggle('done',!!(c.D&&c.E));if(b)b.classList.toggle('done',Object.keys(q).length>=4)}
+function makeSim(o){
+  const c=10e9/(1500*8)/1e6, d=o.baseRtt??30, B=o.buffer??200, N=o.n??2, K=o.K??20, g=o.g??1/16, Q=o.query||null;
+  const Tl=o.tlow??50, Th=o.thigh??500, noise=o.noise??0, beta=0.8, delta=10e6/12000/1e6, ew=0.3, seg=16384/1500, proto=o.proto, gap=300;
+  let rnd=o.seed??1; const rand=()=>{rnd=(rnd*16807)%2147483647;return (rnd-1)/2147483646};
+  const gauss=()=>{let u=0,v=0;while(!u)u=rand();while(!v)v=rand();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+  const H=1<<16, qh=new Float32Array(H), mh=new Uint8Array(H), dh=new Float32Array(H), f=[];
+  for(let i=0;i<N;i++) f.push({start:i*gap,on:false,w:2,ss:true,a:0,r:c/N*0.3,next:0,last:0,prev:null,diff:0,neg:0,sentLate:0,cur:0});
+  let t=0,q=0,drops=0,depLate=0,burst=null; const T=o.T;
+  const s={t:0,q:0,c,d,B,N,f,trace:[],qs:[],lastBurst:null,queries:[]};let nextQ=Q?Q.first:Infinity;
+  const rateOf=x=>proto==='timely'?x.r:x.w/(d+q/c);
+  function fb(x){let F=0,D=0,n=0;const a=Math.max(0,x.last-d),b=Math.max(0,t-d);for(let u=a;u<b;u++){F+=mh[u&(H-1)];D+=dh[u&(H-1)];n++}return{F:n?F/n:0,D}}
+  s.burst=size=>{burst={size}};
+  s.step=steps=>{for(let k=0;k<steps&&t<T;k++){
+    if(t>=nextQ&&!burst){burst={size:Q.size,query:true};nextQ+=Q.every}
+    let inflow=0;
+    for(const x of f){if(!x.on&&t>=x.start){x.on=true;x.last=t;x.next=t+d}if(!x.on)continue;const r=Math.min(rateOf(x),c);x.cur=r;inflow+=r}
+    let nq=q+inflow+(burst?burst.size:0),dropped=0;const out=Math.min(c,nq);nq-=out;if(nq>B){dropped=nq-B;nq=B}
+    if(burst){const space=Math.max(0,B-(q+inflow-out));const lost=Math.min(burst.size,Math.max(0,burst.size-space));
+      s.lastBurst={t,size:burst.size,lost,wait:Math.min(B,q+burst.size)/c};if(burst.query){const w=Math.min(B,q+burst.size)/c;s.queries.push({t,lost,wait:w,ct:lost>0.5?Q.rto+w:w})}dropped=Math.max(0,dropped-lost);drops+=lost;burst=null}
+    drops+=dropped;if(t>T/2)depLate+=out;
+    for(const x of f){if(!x.on)continue;if(t>T/2)x.sentLate+=inflow>0?out*x.cur/inflow:0}
+    q=nq;const j=t&(H-1);qh[j]=q;mh[j]=q>K?1:0;dh[j]=dropped;if(t>T/2)s.qs.push(q);
+    for(const x of f){if(!x.on||t<x.next)continue;
+      if(proto==='timely'){const lag=Math.max(0,t-Math.round(d/2));const rtt=Math.max(d*.5,d+qh[lag&(H-1)]/c+noise*gauss());const{D}=fb(x);
+        if(x.prev===null)x.prev=rtt;const nd=rtt-x.prev;x.prev=rtt;x.diff=(1-ew)*x.diff+ew*nd;const ng=x.diff/d;
+        if(D>0&&rand()<1-Math.exp(-D*(x.cur/Math.max(inflow,1e-9))))x.r*=.5;
+        else if(rtt<Tl){x.r+=delta;x.neg=0}
+        else if(rtt>Th){x.r*=1-beta*(1-Th/rtt);x.neg=0}
+        else if(ng<=0){x.neg++;x.r+=(x.neg>=5?5:1)*delta}
+        else{x.neg=0;x.r*=Math.max(0.5,1-beta*ng)}
+        x.r=Math.min(c,Math.max(x.r,.002));x.last=t;x.next=t+Math.max(1,Math.round(seg/x.r));
+      }else{const{F,D}=fb(x);const lost=D>0&&rand()<1-Math.exp(-D*(x.cur/Math.max(inflow,1e-9))*1.5);
+        if(proto==='dctcp')x.a=(1-g)*x.a+g*F;
+        if(lost){x.w=Math.max(1,x.w/2);x.ss=false}else if(proto==='dctcp'&&F>0){x.w=Math.max(1,x.w*(1-x.a/2));x.ss=false}else x.w=x.ss?x.w*2:x.w+1;
+        x.last=t;x.next=t+Math.max(1,Math.round(d+q/c))}}
+    if(t%20===0)s.trace.push({t,q,r:f.map(x=>x.on?Math.min(rateOf(x),c)*12000/1e3:null)});
+    t++}s.t=t;s.q=q};
+  s.done=()=>t>=T;
+  s.stats=()=>{const half=Math.max(1,t-T/2),util=t>T/2?depLate/half/c:NaN;const qs=s.qs.slice().sort((a,b)=>a-b);const p=v=>qs.length?qs[Math.min(qs.length-1,Math.floor(v*qs.length))]:0;
+    const th=f.map(x=>x.sentLate),sum=th.reduce((a,b)=>a+b,0),sq=th.reduce((a,b)=>a+b*b,0);
+    return{util,qMean:qs.reduce((a,b)=>a+b,0)/Math.max(1,qs.length),d99:p(.99)/c,drops,jain:sq>0?sum*sum/(N*sq):NaN,queries:s.queries}};
+  return s}
+const defs=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--ink)"/></marker></defs>`;
+const T=(x,y,s,o='')=>`<text x="${x}" y="${y}" font-family="Inter" ${/font-size/.test(o)?'':'font-size="14"'} ${/fill=/.test(o)?'':'fill="var(--ink)"'} ${o}>${s}</text>`;
+const VIS={};
+const sl=(k,label,min,max,step,val)=>`<label class="vl" for="v_${k}_${++sl.n}"><span>${label}</span><output data-o="${k}"></output></label><input type="range" id="v_${k}_${sl.n}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${val}">`;sl.n=0;
+function wire(el,draw,fmt={}){const get=()=>{const v={};el.querySelectorAll('input[data-k]').forEach(i=>v[i.dataset.k]=+i.value);el.querySelectorAll('.vseg[data-k]').forEach(g=>v[g.dataset.k]=g.dataset.v);return v};
+ const upd=()=>{const v=get();el.querySelectorAll('output[data-o]').forEach(o=>{const k=o.dataset.o;o.textContent=fmt[k]?fmt[k](v[k]):v[k]});draw(v)};
+ el.querySelectorAll('input[data-k]').forEach(i=>i.oninput=upd);
+ el.querySelectorAll('.vseg[data-k]').forEach(g=>{g.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.v===g.dataset.v);b.onclick=()=>{g.dataset.v=b.dataset.v;g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));upd()}})});
+ upd();return upd}
+const seg=(k,opts,v)=>`<div class="vseg" data-k="${k}" data-v="${v}" role="group">${opts.map(([val,l])=>`<button data-v="${val}">${l}</button>`).join('')}</div>`;
+function chart(o){const W=o.W||600,H=o.H||260,l=o.l??48,r=o.r??16,t=o.t??18,b=o.b??30;const X=x=>l+(W-l-r)*(x-o.x0)/(o.x1-o.x0),Y=y=>t+(H-t-b)*(1-(Math.min(Math.max(y,o.y0),o.y1)-o.y0)/(o.y1-o.y0));
+ let s=`<g font-family="Inter" font-size="12" fill="var(--mut)">`;for(const v of o.yt||[]){s+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`}
+ for(const [v,lab] of o.xt||[])s+=`<text x="${X(v)}" y="${H-10}" text-anchor="middle">${lab}</text>`;if(o.yl)s+=`<text x="${l}" y="${t-6}" font-weight="600">${o.yl}</text>`;s+='</g>';
+ for(const h of o.hl||[])s+=`<line x1="${l}" x2="${W-r}" y1="${Y(h.y)}" y2="${Y(h.y)}" stroke="${h.col}" stroke-dasharray="6 4"/><text x="${W-r-4}" y="${Y(h.y)-5}" text-anchor="end" font-family="Inter" font-size="12" font-weight="600" fill="${h.col}">${h.lab}</text>`;
+ for(const se of o.series)s+=`<polyline fill="none" stroke="${se.col}" stroke-width="${se.w||2.2}" ${se.dash?`stroke-dasharray="${se.dash}"`:''} stroke-linejoin="round" points="${se.pts.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/>`;
+ return {s,X,Y}}
+const bars=(rows,max,unit='')=>`<div class="vbars">${rows.map(r=>`<div class="vbr"><span>${r[0]}</span><div class="bar"><i style="width:${Math.max(1.5,100*r[1]/max)}%;background:${r[2]||'var(--tcp)'}"></i></div><b>${r[3]??(r[1]+unit)}</b></div>`).join('')}</div>`;
+const svgw=(inner,vb='0 0 600 260',lab='')=>`<svg viewBox="${vb}" role="img" aria-label="${lab}">${defs}${inner}</svg>`;
+const fmtPct=v=>(v*100).toFixed(1)+'%';
+// T1: the ideal signal
+VIS.signal=el=>{const props=['Fine-grained (how much congestion)','Covers the whole path, NIC included','Works with priorities and PFC','No switch support needed','Robust to host timing noise'];
+ const S={loss:[0,1,0,1,1],ecn:[0,0,0,0,1],rtt:[1,1,1,1,0]};
+ el.innerHTML=`${seg('m',[['loss','Packet loss'],['ecn','ECN mark'],['rtt','RTT (NIC timestamps)']],'rtt')}<div class="vchk"></div><p class="vcap"></p>`;
+ wire(el,v=>{el.querySelector('.vchk').innerHTML=props.map((p,i)=>`<div class="vck ${S[v.m][i]?'yes':'no'}"><b>${S[v.m][i]?'✓':'✕'}</b>${p}</div>`).join('');
+  el.querySelector('.vcap').textContent=v.m==='loss'?'Loss is too late (the queue is already full) and says nothing about how much congestion there is.':v.m==='ecn'?'ECN is early but one bit per packet, one switch at a time, and needs every switch configured. ECN marks also miss waits caused by higher-priority traffic.':'RTT has every property except one: it needs a clean clock. That last line is exactly what NIC hardware timestamps fixed.'})};
+
+// T2: noise vs signal
+VIS.noise=el=>{el.innerHTML=`<div class="vfig"></div>${sl('q','Real queueing delay to detect (µs)',0,30,1,5)}${sl('s','Timestamp noise σ (µs)',0.5,50,0.5,1)}<div class="row"><button data-p="hw">NIC hardware (σ ≈ 1 µs)</button><button data-p="sw">Kernel software (σ ≈ 30 µs)</button></div><p class="vcap"></p>`;
+ let r=11;const rnd=()=>{r=(r*16807)%2147483647;return(r-1)/2147483646};const z=[];for(let i=0;i<600;i++){let u=0,w=0;while(!u)u=rnd();while(!w)w=rnd();z.push(Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*w))}
+ const upd=wire(el,v=>{const base=20,lo=0,hi=base+v.q+3*v.s+10,nb=40,bw=(hi-lo)/nb;const h=(off)=>{const c=new Array(nb).fill(0);for(let i=0;i<300;i++){const x=base+off+v.s*z[i+(off?300:0)];const k=Math.floor((x-lo)/bw);if(k>=0&&k<nb)c[k]++}return c};
+  const a=h(0),b=h(v.q),m=Math.max(...a,...b);let g=T(20,22,'Measured RTT samples','font-weight="700"');
+  for(let k=0;k<nb;k++){const x=40+k*(520/nb);g+=`<rect x="${x}" y="${200-150*a[k]/m}" width="${520/nb-1}" height="${150*a[k]/m}" fill="var(--tcp)" opacity=".75"/><rect x="${x}" y="${200-150*b[k]/m}" width="${520/nb-1}" height="${150*b[k]/m}" fill="var(--red)" opacity=".6"/>`}
+  g+=`<line x1="40" x2="560" y1="200" y2="200" stroke="var(--ink)"/>`+T(40,220,lo+' µs','fill="var(--mut)" font-size="12"')+T(560,220,hi.toFixed(0)+' µs','text-anchor="end" fill="var(--mut)" font-size="12"')+T(300,244,'grey: empty queue · red: queue of '+v.q+' µs','text-anchor="middle" fill="var(--mut)" font-size="12"');
+  el.querySelector('.vfig').innerHTML=svgw(g,'0 0 600 250','RTT histogram');const d=v.q/v.s;
+  el.querySelector('.vcap').innerHTML=d>=3?`<b style="color:var(--ok)">Easy to tell apart</b> (signal/noise ${d.toFixed(1)}). A sender can react to this queue.`:d>=1?`<b>Hard to tell apart</b> (signal/noise ${d.toFixed(1)}). Many samples would mislead the sender.`:`<b style="color:var(--red)">Indistinguishable</b> (signal/noise ${d.toFixed(1)}). This is why delay was rejected before NIC timestamps: a 10-packet queue at 10 Gb/s is only 12 µs.`},{q:x=>x+' µs',s:x=>x+' µs'});
+ el.querySelector('[data-p=hw]').onclick=()=>{el.querySelector('input[data-k=s]').value=1;upd()};el.querySelector('[data-p=sw]').onclick=()=>{el.querySelector('input[data-k=s]').value=30;upd()}};
+
+// T3: RTT decomposition
+VIS.rtt=el=>{el.innerHTML=`<div class="vfig"></div>${sl('seg','Segment size (KB)',4,64,4,64)}${sl('prop','Propagation, round trip (µs)',10,100,5,20)}${sl('qp','Packets queued ahead (1500 B)',0,100,1,10)}<p class="vcap"></p>`;
+ wire(el,v=>{const ser=v.seg*1024*8/10e9*1e6,q=v.qp*1.2,tot=ser+v.prop+q,sc=520/Math.max(tot,1);let g=T(20,24,`Completion time = ${tot.toFixed(1)} µs`,'font-weight="700"');let x=40;
+  for(const [w,col,lab] of [[ser,'var(--tcp)','serialization'],[v.prop,'var(--panel)','propagation'],[q,'var(--red)','queueing']]){if(w>0){g+=`<rect x="${x}" y="50" width="${w*sc}" height="44" fill="${col}" stroke="var(--ink)"/>`;if(w*sc>60)g+=T(x+w*sc/2,77,lab,'text-anchor="middle" font-size="12" font-weight="600"')}x+=w*sc}
+  g+=T(40,128,`− serialization: ${v.seg} KB at 10 Gb/s = ${ser.toFixed(1)} µs (known, subtracted)`,'fill="var(--mut)"')+T(40,160,`RTT = ${(v.prop+q).toFixed(1)} µs = propagation ${v.prop} + queueing ${q.toFixed(1)}`,'font-weight="700" font-size="16"');
+  const bdp=v.prop*10e9/8/1e6/1024;g+=T(40,196,`Bandwidth-delay product: ${bdp.toFixed(1)} KB`,'font-size="13" font-weight="600"')+T(40,214,bdp<v.seg?'Smaller than one segment: a window is useless, so TIMELY paces a rate.':'About one segment: a window would hold one burst.','font-size="13"');
+  el.querySelector('.vfig').innerHTML=svgw(g,'0 0 600 220','RTT decomposition');el.querySelector('.vcap').textContent='Each queued packet adds only 1.2 µs: TIMELY must see changes of about one microsecond.'},{seg:x=>x+' KB',prop:x=>x+' µs'})};
+
+// T4: gradient
+VIS.grad=el=>{el.innerHTML=`<div class="vfig"></div>${sl('y','Total sending rate y, as a fraction of capacity C',0.5,1.5,0.05,1.2)}${sl('base','RTT baseline, minRTT (µs)',10,60,5,20)}<p class="vcap"></p>`;
+ wire(el,v=>{const q0=20,gr=v.y-1,b=v.base;const pts=[];for(let t=0;t<=100;t+=2)pts.push([t,b+Math.max(0,q0+gr*t)]);
+  const c=chart({x0:0,x1:100,y0:0,y1:180,yt:[0,60,120,180],xt:[[0,'0'],[50,'50 µs'],[100,'100 µs']],yl:'Measured RTT (µs)',series:[{pts,col:'var(--red)'}],hl:[{y:b,col:'var(--blue)',lab:'baseline: minRTT, no queue'}],H:230});
+  const y0=c.Y(b),yq=c.Y(b+q0);
+  el.querySelector('.vfig').innerHTML=svgw(c.s+`<line x1="${c.X(0)+8}" x2="${c.X(0)+8}" y1="${y0}" y2="${yq}" stroke="var(--ink)" stroke-width="2"/>`+T(c.X(0)+14,(y0+yq)/2+4,'queueing','font-size="12" font-weight="600"')+T(560,40,`gradient = ΔRTT / minRTT ∝ (y − C)/C = ${gr>=0?'+':''}${gr.toFixed(2)}`,'text-anchor="end" font-weight="700" font-size="15"'),'0 0 600 230','RTT above its baseline');
+  el.querySelector('.vcap').innerHTML=(gr>0.001?`Sending ${(gr*100).toFixed(0)}% too much: the RTT climbs away from the baseline, every µs adds ${gr.toFixed(2)} µs of queueing. The slope <b>is</b> the rate error, so TIMELY cuts in proportion to it.`:gr<-0.001?`Sending ${(-gr*100).toFixed(0)}% too little: the RTT falls back${q0+gr*100<=0?' onto the baseline, where the gradient goes flat and stops telling anything':' towards the baseline'}. TIMELY increases.`:'Balanced: the RTT stays flat above the baseline, the gradient is zero.')+` TIMELY divides each RTT difference by the baseline (minRTT) to get a dimensionless gradient; the level above the baseline is what T_low and T_high look at.`},{y:x=>(+x).toFixed(2)+' C',base:x=>x+' µs'})};
+
+// T5: Algorithm 1
+VIS.alg1=el=>{el.innerHTML=`<div class="vfig"></div>${sl('rtt','New RTT sample (µs)',20,800,5,120)}${sl('g','Normalized gradient',-0.5,0.5,0.01,0.1)}${sl('R','Current rate (Gb/s)',1,10,0.5,5)}${sl('neg','Negative gradients in a row so far',0,6,1,0)}<p class="vcap"></p>`;
+ wire(el,v=>{const Tl=50,Th=500,b=0.8,d=0.01;let zone,R=v.R,rule;
+  if(v.rtt<Tl){zone=0;R=v.R+d;rule='RTT < T_low: R ← R + δ (ignore the gradient, likely a burst)'}
+  else if(v.rtt>Th){zone=2;R=v.R*(1-b*(1-Th/v.rtt));rule=`RTT > T_high: R ← R·(1 − β(1 − T_high/RTT)) = R × ${(1-b*(1-Th/v.rtt)).toFixed(3)}`}
+  else if(v.g<=0){zone=1;const N=v.neg+1>=5?5:1;R=v.R+N*d;rule=`gradient ≤ 0: R ← R + ${N}·δ${N===5?' (HAI mode)':''}`}
+  else{zone=1;R=v.R*(1-b*v.g);rule=`gradient > 0: R ← R·(1 − β·g) = R × ${(1-b*v.g).toFixed(3)}`}
+  const X=r=>40+520*Math.min(r,800)/800;let g=`<rect x="40" y="50" width="${X(Tl)-40}" height="50" fill="color-mix(in srgb,var(--ok) 25%,transparent)"/><rect x="${X(Tl)}" y="50" width="${X(Th)-X(Tl)}" height="50" fill="var(--panel)"/><rect x="${X(Th)}" y="50" width="${560-X(Th)}" height="50" fill="var(--redsoft)"/>`;
+  g+=`<line x1="${X(v.rtt)}" x2="${X(v.rtt)}" y1="40" y2="110" stroke="var(--red)" stroke-width="3"/>`+T(X(Tl),36,'T_low 50','text-anchor="middle" font-size="12"')+T(X(Th),36,'T_high 500','text-anchor="middle" font-size="12"')+T(300,128,'RTT (µs) →','text-anchor="middle" fill="var(--mut)" font-size="12"');
+  g+=T(40,165,rule,'font-weight="600" font-size="14"')+T(40,205,`New rate: ${R.toFixed(2)} Gb/s`,`font-weight="700" font-size="20" fill="${R<v.R?'var(--red)':'var(--ok)'}"`)+T(300,205,`(${R>=v.R?'+':''}${((R/v.R-1)*100).toFixed(1)}%)`,'font-size="16" fill="var(--mut)"');
+  el.querySelector('.vfig').innerHTML=svgw(g,'0 0 600 220','Algorithm 1');el.querySelector('.vcap').textContent='Paper defaults: T_low = 50 µs, T_high = 500 µs, β = 0.8, δ = 10 Mb/s. The gradient only matters in the middle zone.'},{rtt:x=>x+' µs',g:x=>(+x).toFixed(2),R:x=>(+x).toFixed(1)})};
+
+// T6: results
+VIS.tres=el=>{el.innerHTML=`${seg('m',[['avg','Average RTT'],['p99','99th percentile RTT'],['tp','Throughput']],'p99')}<div class="vfig vb"></div><p class="vcap"></p>`;
+ const D={avg:[['DCTCP',598],['PFC only',658],['TIMELY',61]],p99:[['DCTCP',1490],['PFC only',1036],['TIMELY',116]],tp:[['DCTCP',19.5],['PFC only',19.5],['TIMELY',19.4]]};
+ wire(el,v=>{const d=D[v.m],u=v.m==='tp'?' Gb/s':' µs';el.querySelector('.vfig').innerHTML=bars(d.map(x=>[x[0],x[1],x[0]==='TIMELY'?'var(--red)':'var(--tcp)',x[1]+u]),Math.max(...d.map(x=>x[1])));
+  el.querySelector('.vcap').textContent=v.m==='tp'?'Incast of 40 flows into a 20 Gb/s bottleneck (Table 1): all three keep the link nearly full.':v.m==='p99'?'The tail: 116 µs for TIMELY against 1490 µs for DCTCP, about 13× lower, and about 9× lower than PFC alone.':'The average RTT drops about 10× at the same throughput.'})};
+
+document.querySelectorAll('.vbody[data-v]').forEach(el=>{const f=VIS[el.dataset.v];if(f)f(el)});
+// ---------- lab ----------
+const P=Object.assign({proto:'tcp',n:2,buf:200,K:20,gk:4,tl:50,th:500,noise:0,bs:80,qon:false,wk:40,rk:2},store.get('params',{}));P.qon=false;
+const caseDefs=[
+ {id:'E',name:'1 · Incast game',pre:[{proto:'tcp',n:2,buf:200,K:20,gk:4,noise:0,tl:50,th:500,bs:80,qon:true,wk:40,rk:2}],
+  txt:'Scatter-gather: every 2 ms an aggregator asks 40 workers for 2 KB each, and all answers hit the same port at once, while 2 long update flows keep running. A query is on time only if every worker\'s answer arrives within 1 ms; one lost packet means a 10 ms timeout. <b>To win: every query on time and link utilization ≥ 95%.</b> Start with TCP, then try DCTCP with different K and g, then TIMELY (try raising T<sub>low</sub>). Then make the game harder: 60 workers × 4 KB.',
+  q:'With the default game (40 workers × 2 KB, buffer 200), which setting wins?',o:['TCP, if you lower the buffer to 100 packets','DCTCP with K = 20 (g = 1/16)','DCTCP with K = 3','TIMELY with the paper\'s defaults'],a:1,
+  w:'TCP keeps the queue at 100 to 200 packets, so the 55-packet answer burst often overflows: about 7 of 12 queries hit the 10 ms timeout. DCTCP with K = 20 leaves headroom: 12 of 12 on time at 100% utilization. K = 3 is also on time but starves the long flows (about 91% utilization). TIMELY makes every deadline but reads each burst as a rising RTT and slows the long flows down hard; raising T<sub>low</sub> to 100 µs or more recovers part of it, which is exactly why the paper has T<sub>low</sub>. With 60 × 4 KB (164 packets), only a small K still wins.'},
+ {id:'D',name:'2 · TIMELY needs a clean clock',pre:[{proto:'timely',n:10,buf:200,noise:0,tl:50,th:500,bs:80,qon:false}],
+  txt:'Run TIMELY with 10 flows and no measurement noise. Then set the RTT noise to 10 µs, then 50 µs, and run again each time.',
+  q:'What does this experiment show?',o:['Noise has no effect because the gradient is smoothed','Noise is mistaken for queue growth, so flows back off and the link is underused: precise NIC timestamps are essential','Noise makes TIMELY drop more packets','Noise only affects fairness'],a:1,
+  w:'With a clean clock TIMELY keeps the link at about 99% with a tiny queue. With 10 µs of noise utilization falls to about 88%, and with 50 µs the flows keep seeing false positive gradients and collapse. The paper finds the same trend (throughput falls once noise reaches tens of microseconds) and calls accurate NIC timestamps the cornerstone of TIMELY. DCTCP is immune to this, since it never measures delay.'},
+ {id:'A',name:'Bonus · Sawtooth vs flat',pre:[{proto:'tcp',n:2,buf:200,K:20,gk:4,noise:0,tl:50,th:500,bs:80,qon:false},{proto:'dctcp'}],
+  txt:'Run TCP with 2 long flows, pin the run as a ghost, then switch to DCTCP (K = 20) and run again. Compare the queue and the utilization.',
+  q:'Where does the DCTCP queue settle, and what happens to throughput?',o:['Near zero, and throughput drops a little','Around K + N, with the link still fully used','At the buffer limit, like TCP','Around the bandwidth-delay product (25 packets), with drops'],a:1,
+  w:'With 2 flows and K = 20 the queue hovers around 20 to 22 packets, the K + N of the analysis, while TCP swings up to the 200-packet buffer. Utilization stays at about 100% in both runs: DCTCP gets the same throughput with about a tenth of the queue.'},
+ {id:'B',name:'Bonus · How low can K go?',pre:[{proto:'dctcp',n:2,K:20,gk:4,buf:200,noise:0,bs:80,qon:false}],
+  txt:'Keep DCTCP with 2 flows. Run with K = 20, then K = 4, then K = 2. Watch utilization and the bottom of the queue trace.',
+  q:'Why does utilization fall when K becomes very small?',o:['Packets are dropped because the buffer overflows','The queue oscillation is larger than K + N, so the queue empties and the link idles','DCTCP stops marking packets','The flows become unfair'],a:1,
+  w:'The queue swings by an amplitude A of order √(C×RTT). If K + N < A, the queue hits zero at the bottom of each cycle and the link sits idle. Here utilization drops from about 100% to about 95% at K = 4 and about 91% at K = 2. The paper\'s guideline is K > C×RTT/7 (about 3.6 packets here); in practice burstiness pushed them to K = 65 at 10 Gb/s.'},
+ {id:'C',name:'Bonus · Burst headroom',pre:[{proto:'tcp',n:4,buf:200,K:20,gk:4,noise:0,bs:80,qon:false}],
+  txt:'Four long flows run in the background. Run TCP and, after 15 ms, fire an 80-packet microburst (an incast answer) several times. Then do the same with DCTCP.',
+  q:'Why is the burst absorbed with DCTCP but often dropped with TCP?',o:['DCTCP gives burst packets a higher priority','TCP long flows keep the buffer nearly full, so a burst finds no room; DCTCP keeps a small queue and leaves headroom','DCTCP retransmits the burst faster','The burst is smaller under DCTCP'],a:1,
+  w:'This is queue buildup and buffer pressure at once. Under TCP the queue sits between about 100 and 200 packets, so part of an 80-packet burst is often dropped and the rest waits up to 240 µs. Under DCTCP the queue is about 20 packets: the burst fits and its last packet waits about 100 µs.'}];
+let curCase=store.get('curCase',0);
+function renderCases(){const done=store.get('cases',{});
+ $('caseTabs').innerHTML=caseDefs.map((c,i)=>`<button role="tab" aria-selected="${i===curCase}" aria-pressed="${i===curCase}" data-i="${i}">${c.name}${done[c.id]?' ✓':''}</button>`).join('');
+ $('caseTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{curCase=+b.dataset.i;store.set('curCase',curCase);renderCases()});
+ const c=caseDefs[curCase],ans=store.get('caseAns',{})[c.id];
+ $('caseBox').innerHTML=`<h3>Case ${c.name}</h3><p>${c.txt}</p><div class="row" style="margin:0 0 8px"><button id="loadPre">Load preset${c.pre.length>1?' (step 1)':''}</button>${c.pre.length>1?'<button id="loadPre2">Step 2: switch to DCTCP</button>':''}</div>
+  <p style="font-weight:600;margin-bottom:4px">${c.q}</p><div class="opts">${c.o.map((o,i)=>`<label class="opt"><input type="radio" name="case${c.id}" value="${i}" ${ans===i?'checked':''}>${o}</label>`).join('')}</div>
+  <button class="pri" id="chk">Check answer</button><div class="why" id="why">${c.w}</div>`;
+ $('loadPre').onclick=()=>{Object.assign(P,c.pre[0]);syncUI();resetSim()};
+ if($('loadPre2'))$('loadPre2').onclick=()=>{Object.assign(P,c.pre[1]);syncUI();resetSim()};
+ $('chk').onclick=()=>{const v=document.querySelector(`input[name=case${c.id}]:checked`);if(!v)return;const i=+v.value;const a=store.get('caseAns',{});a[c.id]=i;store.set('caseAns',a);const d=store.get('cases',{});d[c.id]=1;store.set('cases',d);
+  document.querySelectorAll('#caseBox .opt').forEach((l,j)=>{l.classList.toggle('good',j===c.a);l.classList.toggle('bad',j===i&&i!==c.a)});$('why').classList.add('show');markDone2();renderCaseTabsOnly()}}
+function renderCaseTabsOnly(){const done=store.get('cases',{});$('caseTabs').querySelectorAll('button').forEach((b,i)=>b.textContent=caseDefs[i].name+(done[caseDefs[i].id]?' ✓':''))}
+const ctl=[['n',''],['buf',''],['K',''],['gk',''],['tl',' µs'],['th',' µs'],['noise',' µs'],['bs',''],['wk',''],['rk',' KB']];
+function syncUI(){for(const [k,u] of ctl){$(k).value=P[k];$(k+'V').textContent=k==='gk'?'1/'+2**P.gk:k==='wk'?`${P.wk} (${Math.round(P.wk*P.rk*1024/1500)} packets per query)`:P[k]+u}
+ $('qon').checked=P.qon;$('qBox').style.display='none';
+ document.querySelectorAll('#s-lab .lseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===P.proto));
+ $('kBox').style.display=P.proto==='dctcp'?'':'none';$('tBox').style.display=P.proto==='timely'?'':'none';store.set('params',P)}
+for(const [k,u] of ctl)$(k).addEventListener('input',()=>{P[k]=+$(k).value;if(k==='th'&&P.th<=P.tl){P.th=P.tl+10}syncUI()});
+$('qon').addEventListener('change',()=>{P.qon=$('qon').checked;syncUI()});
+document.querySelectorAll('#s-lab .lseg button').forEach(b=>b.onclick=()=>{P.proto=b.dataset.p;syncUI()});
+let sim=null,ghost=null,timer=null,bursts=[];
+function resetSim(){cancelAnimationFrame(timer);timer=null;sim=null;bursts=[];drawLab();renderStats()}
+function runSim(){cancelAnimationFrame(timer);sim=makeSim({proto:P.proto,n:P.n,buffer:P.buf,K:P.K,g:1/2**P.gk,tlow:P.tl,thigh:P.th,noise:P.noise,T:30000,seed:7,query:P.qon?{first:6000,every:2000,size:Math.round(P.wk*P.rk*1024/1500),rto:10000}:null});bursts=[];sim.label=label();loop()}
+function loop(){if(!sim)return;sim.step(150);drawLab();renderStats();if(!sim.done())timer=requestAnimationFrame(loop);else timer=null}
+const label=()=>(P.proto==='tcp'?`TCP, N = ${P.n}`:P.proto==='dctcp'?`DCTCP, N = ${P.n}, K = ${P.K}, g = 1/${2**P.gk}`:`TIMELY, N = ${P.n}, Tlow ${P.tl} µs, noise ${P.noise} µs`)+(P.qon?`, incast ${P.wk}×${P.rk} KB`:'');
+$('run').onclick=runSim;
+$('pause').onclick=()=>{if(!sim)return;if(timer){cancelAnimationFrame(timer);timer=null;$('pause').textContent='Resume'}else{$('pause').textContent='Pause';loop()}};
+$('burst').onclick=()=>{if(!sim||sim.done()){runSim();sim.step(15000)}sim.burst(P.bs);sim.step(2);if(sim.lastBurst)bursts.push(sim.lastBurst);drawLab();renderStats()};
+$('pin').onclick=()=>{if(sim){ghost={tr:sim.trace.slice(),label:sim.label};drawLab()}};
+function canvasCtx(cv){const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);return{x,W:r.width,H:r.height}}
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color||'#888'};
+const flowCols=['#e8251a','#2f6fd6','#1f9a5a','#c28a12','#8a4fd1','#d24f86','#2aa7b8','#6b7a1f'];
+function drawLab(){const qc=$('qc'),rc=$('rc');if(!qc.offsetParent)return;
+ const {x,W,H}=canvasCtx(qc);const l=48,r=26,t=30,b=26,narrow=W<520;const qmax=Math.max(P.buf,40);
+ const X=tt=>l+(W-l-r)*tt/30000,Y=q=>t+(H-t-b)*(1-Math.min(q,qmax)/qmax);
+ x.font='12px Inter,sans-serif';x.fillStyle=css('--mut');x.strokeStyle=css('--line');x.lineWidth=1;
+ const ticks=[0,qmax/4,qmax/2,3*qmax/4,qmax].map(v=>Math.round(v));for(const v of ticks){x.beginPath();x.moveTo(l,Y(v));x.lineTo(W-r,Y(v));x.stroke();x.textAlign='right';x.fillText(v,l-6,Y(v)+4)}
+ x.textAlign='center';for(const v of (narrow?[0,15,30]:[0,5,10,15,20,25,30]))x.fillText(v+' ms',X(v*1000),H-8);
+ const line=(tr,col,w,dash)=>{x.strokeStyle=col;x.lineWidth=w;x.setLineDash(dash||[]);x.beginPath();tr.forEach((p,i)=>i?x.lineTo(X(p.t),Y(p.q)):x.moveTo(X(p.t),Y(p.q)));x.stroke();x.setLineDash([])};
+ if(P.proto==='dctcp'){x.strokeStyle=css('--ink');x.setLineDash([5,4]);x.beginPath();x.moveTo(l,Y(P.K));x.lineTo(W-r,Y(P.K));x.stroke();x.setLineDash([]);x.fillStyle=css('--ink');x.textAlign='left';x.fillText('K',W-r-12,Y(P.K)-4)}
+ if(P.proto==='timely'){for(const [v,n] of [[P.tl,'T_low'],[P.th,'T_high']]){const qv=(v-30)*10e9/12000/1e6;if(qv>0&&qv<qmax){x.strokeStyle=css('--ink');x.setLineDash([5,4]);x.beginPath();x.moveTo(l,Y(qv));x.lineTo(W-r,Y(qv));x.stroke();x.setLineDash([]);x.fillStyle=css('--ink');x.textAlign='right';x.fillText(n,W-r-4,Y(qv)-4)}}}
+ if(ghost){line(ghost.tr,css('--tcp'),1.5,[3,3]);x.fillStyle=css('--mut');x.textAlign='left';x.fillText('ghost: '+ghost.label,l+6,t+12)}
+ if(sim){line(sim.trace,css('--red'),2);x.fillStyle=css('--red');x.textAlign='right';x.fillText(sim.label,W-r-4,t-8);
+  for(const qq of sim.queries){x.fillStyle=qq.ct<=1000?css('--ok'):css('--red');x.beginPath();x.moveTo(X(qq.t),t+2);x.lineTo(X(qq.t)-5,t-7);x.lineTo(X(qq.t)+5,t-7);x.fill()}
+  for(const bb of bursts){x.fillStyle=bb.lost>0.5?css('--red'):css('--ok');x.beginPath();x.arc(X(bb.t),Y(Math.min(qmax,bb.wait*sim.c)),5,0,7);x.fill()}}
+ x.strokeStyle=css('--red');x.setLineDash([2,3]);x.beginPath();x.moveTo(l,Y(P.buf));x.lineTo(W-r,Y(P.buf));x.stroke();x.setLineDash([]);
+ // rates
+ const R=canvasCtx(rc),y=R.x,RW=R.W,RH=R.H,rmax=10.5,RY=v=>t+(RH-t-b)*(1-v/rmax),RX=tt=>l+(RW-l-r)*tt/30000;
+ y.font='12px Inter,sans-serif';y.strokeStyle=css('--line');y.fillStyle=css('--mut');for(const v of [0,5,10]){y.beginPath();y.moveTo(l,RY(v));y.lineTo(RW-r,RY(v));y.stroke();y.textAlign='right';y.fillText(v,l-6,RY(v)+4)}
+ if(sim){const n=Math.min(sim.N,8);for(let i=0;i<n;i++){y.strokeStyle=flowCols[i];y.lineWidth=1.5;y.beginPath();let st=false;for(const p of sim.trace){const v=p.r[i];if(v===null)continue;if(!st){y.moveTo(RX(p.t),RY(v));st=true}else y.lineTo(RX(p.t),RY(v))}y.stroke()}
+  if(sim.N>8){y.fillStyle=css('--mut');y.textAlign='right';y.fillText('first 8 of '+sim.N+' flows shown',RW-r-4,t-8)}}}
+function renderStats(){const s=sim?sim.stats():null;const f=(v,d,u='')=>s&&isFinite(v)?v.toFixed(d)+u:'–';const lb=sim&&sim.lastBurst;
+ const items=[[s?f(s.util*100,1,'%'):'–','Link utilization (2nd half)'],[s?f(s.d99,0,' µs'):'–','99th pct queueing delay'],[s?f(s.qMean,1):'–','Mean queue (packets)'],[s?f(s.drops,0):'–','Packets dropped'],[s?f(s.jain,3):'–','Jain fairness index'],
+  [lb?`${lb.lost.toFixed(0)} / ${lb.size}`:'–',lb?`Burst lost · last waited ${lb.wait.toFixed(0)} µs`:'Last microburst: packets lost']];
+ let gm='';
+ if(s&&P.qon){const qs=s.queries,ok=qs.filter(q=>q.ct<=1000).length,worst=qs.length?Math.max(...qs.map(q=>q.ct)):NaN;
+  items.splice(4,2,[qs.length?`${ok} / ${qs.length}`:'–','Queries within 1 ms deadline'],[qs.length?(worst>=1000?(worst/1000).toFixed(1)+' ms':worst.toFixed(0)+' µs'):'–','Slowest query (the tail)']);
+  if(sim.done()){const win=ok===qs.length&&s.util>=.95;gm=`<div class="task" style="margin-top:10px;border-color:${win?'var(--ok)':'var(--red)'}"><b>${win?'You win:':'Not yet:'}</b> ${ok} of ${qs.length} queries on time, link utilization ${(s.util*100).toFixed(1)}%. ${win?'Every answer arrived and the long flows kept the link full.':ok<qs.length?'At least one worker lost a packet and waited the 10 ms timeout: that single worker is the whole query\'s tail latency.':'All queries made it, but the link is under 95% busy: the long flows are being slowed too much.'} Goal: all queries on time and utilization ≥ 95%.</div>`}}
+ $('stats').innerHTML=items.map(i=>`<div class="stat"><b>${i[0]}</b><small>${i[1]}</small></div>`).join('');$('game').innerHTML=gm}
+new ResizeObserver(()=>drawLab()).observe($('qc'));
+syncUI();renderCases();renderStats();
+
+// ---------- quiz ----------
+const quizQs=[["An aggregator sends a query to 40 workers. 39 answers arrive within 1 ms, but one worker loses a packet of its 2 KB answer. What happens?",["The aggregator answers after about 1 ms with all 40 answers","The lost packet waits for a TCP timeout (300 ms), so that worker misses its deadline and the result is sent without it","The switch resends the packet immediately","The other 39 workers slow down to wait for it"],1,"Partition/aggregate is only as fast as its slowest worker. A 2 KB answer is 2 packets, so a loss cannot be repaired by duplicate ACKs: it waits RTOmin. The answer is left out at the deadline. This is why the tail (99.9th percentile), not the average, is what matters."],["Which problem hurts short answers even when no packet is lost at all?",["Incast","Queue buildup","Buffer pressure","Timeout"],1,"Queue buildup: long TCP flows keep the queue long, and a short answer waits behind them. Nothing is lost, so a shorter timeout cannot help: only a shorter queue does."],["Why does standard TCP keep the switch queue long, even when nothing is wrong?",["Switches serve packets slowly","TCP keeps growing its window until a packet is lost, so the queue only stops growing when the buffer is full","Receivers delay their ACKs","Long flows have priority in the switch"],1,"TCP's only congestion signal is a loss. It increases its window every round trip until the buffer overflows, then halves. So it fills whatever buffer it is given, and every packet behind it waits."],["A burst arrives at port 3, whose own queue is empty, yet some of its packets are dropped. Why?",["Incast from synchronized senders on port 3","The switch's packet memory is shared, and long flows on other ports have used it up","Port 3 is slower than the others","The burst packets were marked with ECN"],1,"Buffer pressure: the switch's buffer is one shared pool. Long flows on other ports take most of it, so a burst on an idle port finds no room. It looks like incast, but needs no synchronization."]];
+const discQs=["In your own words: why is a 2 KB answer in a data center more at risk than a large file transfer on the same switch port? And why can't the problem be solved simply by making the timeout shorter, or the switch buffer bigger?"];
+function renderQuiz(){const ans=store.get('quiz',{});
+ $('quiz').innerHTML=quizQs.map((q,i)=>{const a=ans[i];return `<div class="task"><p style="font-weight:600;margin-top:0">${i+1}. ${q[0]}</p><div class="opts">${q[1].map((o,j)=>`<label class="opt ${a!==undefined?(j===q[2]?'good':(j===a?'bad':'')):''}"><input type="radio" name="q${i}" value="${j}" ${a===j?'checked':''}>${o}</label>`).join('')}</div><div class="why ${a!==undefined?'show':''}">${q[3]}</div></div>`}).join('');
+ $('quiz').querySelectorAll('input').forEach(inp=>inp.onchange=()=>{const i=+inp.name.slice(1);const a=store.get('quiz',{});if(a[i]!==undefined)return;a[i]=+inp.value;store.set('quiz',a);renderQuiz();markDone2()});
+ const n=Object.entries(ans).filter(([i,v])=>quizQs[i][2]===v).length;$('score').textContent=`${n} / ${quizQs.length}`;
+ const notes=store.get('notes',{});
+ $('disc').innerHTML=discQs.map((q,i)=>`<label for="d${i}" style="display:block;font-weight:600;margin:14px 0 6px">${i+1}. ${q}</label><textarea id="d${i}" placeholder="Your answer, a few sentences">${(notes[i]||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea>`).join('');
+ $('disc').querySelectorAll('textarea').forEach(ta=>ta.oninput=()=>{const n=store.get('notes',{});n[ta.id.slice(1)]=ta.value;store.set('notes',n)})}
+renderQuiz();
+$('resetQ').onclick=()=>{store.set('quiz',{});renderQuiz();markDone2();$('copyMsg').textContent='Answers cleared'};
+$('copy').onclick=async()=>{const ans=store.get('quiz',{}),notes=store.get('notes',{}),ca=store.get('caseAns',{});
+ let s='Congestion Lab: DCTCP and TIMELY\n\nLab cases\n'+caseDefs.map(c=>`${c.name}: ${ca[c.id]!==undefined?(ca[c.id]===c.a?'correct':'incorrect'):'not answered'}`).join('\n');
+ s+='\n\nMultiple choice: '+$('score').textContent+'\n'+quizQs.map((q,i)=>`${i+1}. ${ans[i]!==undefined?q[1][ans[i]]+(ans[i]===q[2]?' (correct)':' (incorrect)'):'not answered'}`).join('\n');
+ s+='\n\nOpen question\n'+discQs.map((q,i)=>`${i+1}. ${q}\n→ ${notes[i]||'(no answer)'}`).join('\n\n');
+ try{await navigator.clipboard.writeText(s);$('copyMsg').textContent='Copied to clipboard'}catch(e){$('copyMsg').textContent='Copy was blocked by the browser; select the text in each box instead'}};
+
+$('lab_next').onclick=()=>{location.hash='quiz'};
+/* ---------- "section done" boxes and the final check ---------- */
+{
+const SEC=[['p1','Part 1 · The problem','part1'],['p2','Part 2 · DCTCP podcast','part2'],['p3','Part 3 · TIMELY podcast','part3'],['p4','Part 4 · Together','part4'],['lab','Lab','s-lab'],['quiz','Questions','s-quiz'],['story','Visual story (optional)','s-story']];
+const REQ=['p1','p2','p3','p4','lab','quiz'];
+const get=()=>store.get('done',{}),put=d=>store.set('done',d);
+SEC.forEach(([k,name,host])=>{const h=$(host),box=document.createElement('label');box.className='donechk';box.innerHTML=`<input type="checkbox" data-done="${k}"> I have finished this section: ${name}`;(h.querySelector(':scope > .wrap')||h).appendChild(box)});
+['s-quiz','s-story'].forEach(id=>{const f=document.createElement('div');f.className='finalbox';f.innerHTML='<h3>Your homework</h3><ul></ul><label class="donechk"><input type="checkbox" data-done="all"> I have done the whole homework</label>';$(id).querySelector('.wrap').appendChild(f)});
+const paint=()=>{const d=get(),req=REQ.every(k=>d[k]);if(!req&&d.all){delete d.all;put(d)}
+ document.querySelectorAll('[data-done]').forEach(c=>{const k=c.dataset.done;c.checked=!!d[k];c.closest('.donechk').classList.toggle('on',!!d[k]);if(k==='all'){c.disabled=!req;c.closest('.donechk').classList.toggle('dis',!req)}});
+ document.querySelectorAll('.finalbox ul').forEach(u=>u.innerHTML=SEC.map(([k,n])=>`<li class="${d[k]?'ok':'no'}">${d[k]?'✓':'○'} ${n}</li>`).join('')+(req?'':'<li class="no" style="margin-top:6px">Tick every required section to confirm the whole homework.</li>'));
+ const nav=s=>document.querySelector(`nav.steps a[data-s="${s}"]`);
+ nav('read').classList.toggle('ckd',['p1','p2','p3','p4'].every(k=>d[k]));nav('lab').classList.toggle('ckd',!!d.lab);nav('quiz').classList.toggle('ckd',!!d.quiz);nav('story').classList.toggle('ckd',!!d.story)};
+document.querySelectorAll('[data-done]').forEach(c=>c.onchange=()=>{const d=get();if(c.checked)d[c.dataset.done]=1;else delete d[c.dataset.done];put(d);paint()});
+paint();
+}
+$('quiz_next').onclick=()=>{location.hash='story'};
+
+$('themeBtn').addEventListener('click',()=>setTimeout(drawLab,0));
+addEventListener('hashchange',()=>setTimeout(drawLab,50));
+markDone2();
+})();
+</script>
+</body>
+</html>
